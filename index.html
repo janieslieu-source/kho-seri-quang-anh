@@ -252,7 +252,12 @@ const fTime=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinute
 const nSer=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
 const hex=v=>String(v||'').toUpperCase().replace(/[^0-9A-F]/g,'');
 const looksMac=v=>/^([0-9A-F]{2}[:\-]){5}[0-9A-F]{2}$/i.test(v.trim())||/^[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}$/i.test(v.trim());
-const nMac=v=>{const h=hex(v);return h.length===12?h.match(/../g).join(':'):''};
+const noPfx=v=>String(v||'').replace(/^\s*MAC\s*(ADDRESS)?\s*[:：]?\s*/i,'');
+const nMac=v=>{const h=hex(noPfx(v));return h.length===12?h.match(/../g).join(':'):''};
+// seri công ty: 525 + 5 số (tem vàng)
+const serialLike=v=>/^525\d{5}$/.test(String(v||'').trim());
+// MAC: có dấu phân cách, hoặc 12 ký tự 0-9/A-F có ít nhất 1 chữ (VD 1810002380AB), hoặc có chữ MAC: phía trước
+const macLike=v=>{const t=String(v||'').trim(),h=noPfx(t).replace(/\s+/g,'');if(serialLike(h))return false;return looksMac(h)||(/^[0-9A-F]{12}$/i.test(h)&&(/[A-F]/i.test(h)||/^\s*MAC/i.test(t)))};
 const seg=v=>v.replace(/[^A-Za-z0-9_\-.~:@+]/g,'-').slice(0,180);
 const tyCls=t=>t==='Đầu karaoke'?'k':t==='Tivi WOOLPAD'?'t':'';
 
@@ -349,10 +354,16 @@ function renderUnits(){
 /* ---------- scanning into a lot ---------- */
 let flashT;
 function flash(box,msgEl,cls,txt){const b=$(box);b.classList.remove('okf','badf');b.classList.add(cls==='ok'?'okf':'badf');const m=$(msgEl);m.className='msg '+cls;m.textContent=txt;beep(cls==='ok');clearTimeout(flashT);flashT=setTimeout(()=>b.classList.remove('okf','badf'),900)}
-function route(raw,from){
- // a formatted MAC scanned into the serial box goes to the MAC box
- if(cur.mode==='both'&&from==='sSer'&&looksMac(raw)){$('sMac').value=raw;$('sSer').value='';}
+function route(from){
+ // quét nhầm ô: MAC vào ô seri thì chuyển sang ô MAC, seri vào ô MAC thì chuyển về ô seri
+ if(cur.mode!=='both')return;const S_=$('sSer'),M_=$('sMac');
+ if(from==='sSer'&&macLike(S_.value)){if(!M_.value.trim())M_.value=noPfx(S_.value).trim();S_.value=''}
+ if(from==='sMac'&&serialLike(M_.value)){if(!S_.value.trim())S_.value=M_.value.trim();M_.value=''}
 }
+function nextOrSave(){const m=cur.mode,sv=$('sSer').value.trim(),mv=$('sMac').value.trim();
+ if((m==='mac'||sv)&&(m==='serial'||mv))return saveScan();
+ (m!=='mac'&&!sv?$('sSer'):$('sMac')).focus();
+ $('sMsg').className='msg';$('sMsg').textContent=sv?'Đã có seri, giờ quét tem MAC':'Đã có MAC, giờ quét tem seri'}
 let busy=false;
 async function saveScan(){
  if(busy||!cur)return;
@@ -376,8 +387,8 @@ async function saveScan(){
  }catch(e){fail(e)}finally{busy=false}
 }
 const isEnd=e=>e.key==='Enter'||(e.key==='Tab'&&!e.shiftKey&&e.target.value.trim());
-$('sSer').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();route($('sSer').value,'sSer');if(cur.mode==='both'&&!$('sMac').value.trim()&&$('sSer').value.trim())$('sMac').focus();else saveScan()});
-$('sMac').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();if(cur.mode==='both'&&!$('sSer').value.trim())$('sSer').focus();else saveScan()});
+$('sSer').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();route('sSer');nextOrSave()});
+$('sMac').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();route('sMac');nextOrSave()});
 $('bSave').onclick=saveScan;
 $('uq').oninput=renderUnits;$('us').onchange=renderUnits;
 
@@ -457,8 +468,8 @@ async function handleLive(txt){
   if(m==='serial')S_.value=nSer(txt);
   else if(m==='mac'){if(!nMac(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã này không phải MAC: '+txt;beep(false);return true}M_.value=txt}
   else{
-   if(looksMac(txt)&&!M_.value)M_.value=txt;
-   else if(!S_.value){if(nSer(txt)===nSer(M_.value))return true;S_.value=nSer(txt)}
+   if(macLike(txt)){if(M_.value){if(nMac(txt)!==nMac(M_.value)){$('lvMsg').className='msg';$('lvMsg').textContent='Đã có MAC, giờ quét tem seri'}return true}M_.value=noPfx(txt).trim()}
+   else if(!S_.value){if(nMac(txt)&&nMac(txt)===nMac(M_.value))return true;S_.value=nSer(txt)}
    else if(!M_.value&&nSer(txt)!==S_.value){if(!nMac(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã thứ hai không phải MAC: '+txt;beep(false);return true}M_.value=txt}
    else return true;
   }
@@ -542,8 +553,8 @@ $('camFile').addEventListener('change',async()=>{
  let codes=[];try{codes=await decode(f)}catch(e){}
  if(!codes.length){if(box)flash(box[0],box[1],'bad','Không đọc được mã. Chụp gần, rõ nét, đủ sáng và thẳng tem.');else toast('Không đọc được mã trong ảnh');return}
  if(t==='sSer'||t==='sMac'){
-  const macs=codes.filter(c=>nMac(c)&&(looksMac(c)||hex(c)===c.toUpperCase().replace(/[^0-9A-Z]/g,'')&&hex(c).length===12)),others=codes.filter(c=>!macs.includes(c));
-  if(cur.mode!=='mac'&&!$('sSer').value)$('sSer').value=nSer(t==='sSer'?(others[0]||codes[0]):(others[0]||''));
+  const macs=codes.filter(macLike).map(c=>noPfx(c).trim()),others=codes.filter(c=>!macLike(c));
+  if(cur.mode!=='mac'&&!$('sSer').value)$('sSer').value=nSer(others[0]||(t==='sSer'&&cur.mode==='serial'?codes[0]:''));
   if(cur.mode!=='serial'&&!$('sMac').value)$('sMac').value=t==='sMac'?(macs[0]||codes[0]):(macs[0]||'');
   if(t==='sSer'&&cur.mode==='serial')$('sSer').value=nSer(codes[0]);
   if(t==='sMac'&&cur.mode==='mac')$('sMac').value=macs[0]||codes[0];
