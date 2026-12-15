@@ -103,12 +103,21 @@ pre{white-space:pre;overflow:auto;background:var(--pale);border-radius:10px;padd
 .toast button{min-height:34px;background:#ffd43b;color:#000}
 .note{font-size:13px;color:var(--mute)}
 dialog.live{width:min(600px,calc(100vw - 16px))}
-.lv{position:relative;background:#000;aspect-ratio:4/3;overflow:hidden;border-radius:18px 18px 0 0}
+.lv{position:relative;background:#000;aspect-ratio:4/3;max-height:38vh;width:100%;overflow:hidden;border-radius:18px 18px 0 0}
 .lv video{width:100%;height:100%;object-fit:cover;display:block}
 .aim{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0007}
 .aim.hit{border-color:#4fd68f}
 .lvb{padding:14px 16px;display:grid;gap:8px}
 .lvs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;font:600 15px "Space Grotesk",monospace}
+.lvs.rows{grid-template-columns:minmax(0,1fr);gap:6px}
+.lvs .lr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center;border:2px solid transparent}
+.lvs .lr i{grid-row:span 2;font:700 18px "Space Grotesk",sans-serif;font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--mute)}
+.lvs .lr b{font:700 18px "Space Grotesk",monospace;overflow-wrap:anywhere}
+.lvs .lr.wait{border-color:var(--coL)}.lvs .lr.wait i{background:var(--co);color:#fff}
+.lvs .lr.done i{background:var(--ok);color:#fff}
+.lvs .lr.sum{background:light-dark(#e2f6ea,#0f2e1e)}.lvs .lr.sum b{color:var(--ok)}
+.lvs .hist{background:transparent;padding:0;font:500 14px "Space Grotesk",monospace;display:grid;gap:2px;max-height:96px;overflow:auto}
+.lvs .hist span{color:var(--mute)}
 .lvs div{background:var(--pale);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
 .lvs small{display:block;font:500 12px Inter,sans-serif;color:var(--mute)}
 [hidden]{display:none!important}
@@ -164,7 +173,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="note">Súng quét: quét tem seri, con trỏ tự nhảy sang ô MAC, quét tiếp là tự lưu. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
-  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
   <p class="note" id="uNote"></p>
  </section>
 
@@ -358,10 +367,10 @@ function renderUnits(){
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
- $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${esc(u.serial)}</td><td class="c">${esc(u.mac)}</td>
+ $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${esc(u.serial)}</td><td class="c">${esc(u.mac)}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td><button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
-  :`<tr><td colspan="6" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
+  :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
 }
 
 /* ---------- scanning into a lot ---------- */
@@ -466,8 +475,14 @@ let live=null,liveBusy=false;
 function lvState(){
  const t=live&&live.target;let h='';
  if(t==='sSer'||t==='sMac'){const m=cur.mode;
-  h=(m!=='mac'?`<div><small>Seri</small>${esc($('sSer').value)||'…'}</div>`:'')+(m!=='serial'?`<div><small>MAC</small>${esc($('sMac').value)||'…'}</div>`:'')+`<div><small>Đã quét</small>${units.length} / ${cur.qty}</div>`;
- }else if(t==='xCode')h=`<div><small>Khách</small>${esc($('xCus').value)||'—'}</div><div><small>Đã xuất phiên này</small>${sold.length}</div>`;
+  const S=$('sSer').value.trim(),M=$('sMac').value.trim(),wS=m!=='mac'&&!S,wM=!wS&&m!=='serial'&&!M;
+  const row=(n,lab,v,w)=>`<div class="lr ${v?'done':''} ${w?'wait':''}"><i>${v?'✓':n}</i><small>${lab}</small><b>${v?esc(v):(w?'đang chờ quét…':'—')}</b></div>`;
+  const last=units.slice().sort((a,b)=>b.ts-a.ts).slice(0,5);
+  h=(m!=='mac'?row(1,'Số seri (tem vàng)',S,wS):'')+(m!=='serial'?row(m==='mac'?1:2,'Số MAC (tem trắng)',M,wM):'')
+   +`<div class="lr sum"><i>=</i><small>Gộp SERI / MAC · đã quét ${units.length} / ${cur.qty} máy</small><b>${esc(S||'…')} / ${esc(M||'…')}</b></div>`
+   +(last.length?`<div class="hist">${last.map(u=>`<div><span>#${units.filter(x=>x.ts<=u.ts).length}</span> ${esc(u.serial||'—')} / ${esc(u.mac||'—')}</div>`).join('')}</div>`:'');
+  $('lvS').classList.add('rows');
+ }else if(t==='xCode'){$('lvS').classList.remove('rows');h=`<div><small>Khách</small>${esc($('xCus').value)||'—'}</div><div><small>Đã xuất phiên này</small>${sold.length}</div>`}
  $('lvS').innerHTML=h;
 }
 function lvMsg(src){const m=$('lvMsg'),s=$(src);m.className=s.className;m.textContent=s.textContent;
@@ -619,7 +634,7 @@ $('lq').oninput=renderLots;$('lt').onchange=renderLots;
 /* ---------- csv / text ---------- */
 $('bCsv').onclick=()=>{
  const c=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Trạng thái','Khách hàng','Ngày xuất']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate]));
+ const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Seri / MAC','Trạng thái','Khách hàng','Ngày xuất']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate]));
  $('dtT').textContent='CSV lô '+cur.code+' (dán vào Excel / Google Sheets)';$('dtB').textContent=rows.map(r=>r.map(c).join(',')).join('\n');$('dText').showModal();
 };
 $('dtC').onclick=async()=>{try{await navigator.clipboard.writeText($('dtB').textContent);$('dtC').textContent='Đã sao chép'}catch(e){$('dtC').textContent='Bôi đen để chép'}setTimeout(()=>$('dtC').textContent='Sao chép',1800)};
@@ -657,8 +672,8 @@ async function lotBlob(lot,list,since,k){
  const isNew=u=>u.ts>since;
  const nNew=rows.filter(isNew).length,sold=rows.filter(u=>u.status==='sold').length;
  const info=[['Sản phẩm',lot.type],['Model',lot.model||'—'],['Ngày nhập',fDate(lot.date)],['Mã lô',lot.code],['Nhà cung cấp',lot.sup||'—'],['Số lượng lô',lot.qty],['Đã quét',rows.length],['Còn thiếu',Math.max(0,lot.qty-rows.length)],['Đã xuất bán',sold],['Mới nhập lần này',nNew],['Lần xuất file',k]];
- const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH'];
- const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'']);
+ const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Seri / MAC (gộp)'];
+ const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'',(u.serial||'—')+' / '+(u.mac||'—')]);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt=[[`PHIẾU NHẬP KHO – ${lot.type} ${lot.model||''}`],...info,[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
@@ -666,21 +681,21 @@ async function lotBlob(lot,list,since,k){
  }
  const wb=new ExcelJS.Workbook();wb.creator='Kho Quang Anh';
  const ws=wb.addWorksheet(slug(lot.code).slice(0,28)||'Lo');
- ws.columns=[{width:6},{width:22},{width:22},{width:18},{width:15},{width:12},{width:26},{width:12},{width:11},{width:12}];
+ ws.columns=[{width:6},{width:22},{width:22},{width:18},{width:15},{width:12},{width:26},{width:12},{width:11},{width:12},{width:36}];
  const BLUE='FF1240E0',thin={style:'thin',color:{argb:'FFB8C4EE'}},box={top:thin,left:thin,bottom:thin,right:thin};
- ws.mergeCells('A1:J1');const t=ws.getCell('A1');t.value=`PHIẾU NHẬP KHO – ${String(lot.type).toUpperCase()}${lot.model?' '+lot.model:''}`;
+ ws.mergeCells('A1:K1');const t=ws.getCell('A1');t.value=`PHIẾU NHẬP KHO – ${String(lot.type).toUpperCase()}${lot.model?' '+lot.model:''}`;
  t.font={bold:true,size:16,color:{argb:'FFFFFFFF'}};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};t.alignment={vertical:'middle',horizontal:'center'};ws.getRow(1).height=30;
- ws.mergeCells('A2:J2');ws.getCell('A2').value=`Lô ${lot.code} · nhập ngày ${fDate(lot.date)} · xuất file lúc ${stamp(Date.now())}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
+ ws.mergeCells('A2:K2');ws.getCell('A2').value=`Lô ${lot.code} · nhập ngày ${fDate(lot.date)} · xuất file lúc ${stamp(Date.now())}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
  let r=4;
  for(const[a,b]of info){ws.mergeCells(`A${r}:B${r}`);ws.mergeCells(`C${r}:E${r}`);const la=ws.getCell('A'+r),va=ws.getCell('C'+r);la.value=a;va.value=b;la.font={bold:true};la.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF2FF'}};
   if(a==='Sản phẩm'||a==='Ngày nhập'||a==='Mã lô')va.font={bold:true,size:12};if(a==='Mới nhập lần này'&&nNew)va.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};
   for(const col of['A','B','C','D','E'])ws.getCell(col+r).border=box;r++}
  r++;const hr=r;ws.getRow(r).values=head;ws.getRow(r).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};c.alignment={horizontal:'center',vertical:'middle'};c.border=box});ws.getRow(r).height=22;
  for(const d of data){r++;const row=ws.getRow(r);row.values=d;const nw=d[4]==='Mới (lần này)';
-  for(let i=1;i<=10;i++){const c=row.getCell(i);c.border=box;if(nw)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(i===2||i===3)c.font={name:'Consolas',bold:true}}
+  for(let i=1;i<=11;i++){const c=row.getCell(i);c.border=box;if(nw)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(i===2||i===3||i===11)c.font={name:'Consolas',bold:true}}
   row.getCell(1).alignment={horizontal:'center'}}
  r++;ws.mergeCells(`A${r}:C${r}`);ws.getCell('A'+r).value=`TỔNG: ${rows.length} máy / ${lot.qty} máy của lô · ${nNew} máy mới lần này`;ws.getCell('A'+r).font={bold:true};
- ws.autoFilter={from:{row:hr,column:1},to:{row:Math.max(hr,r-1),column:10}};
+ ws.autoFilter={from:{row:hr,column:1},to:{row:Math.max(hr,r-1),column:11}};
  ws.views=[{state:'frozen',ySplit:hr}];
  ws.pageSetup={orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0};
  const buf=await wb.xlsx.writeBuffer();
