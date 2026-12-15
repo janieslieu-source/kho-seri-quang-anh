@@ -174,12 +174,17 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <h2 style="margin:0">Quét máy để xuất bán</h2>
    <div class="fields">
     <label>Khách hàng / đơn hàng<input id="xCus" maxlength="80" placeholder="VD: Anh Tuấn – Q.7"></label>
-    <label>Ngày xuất<input id="xDate" type="date"></label>
+    <label>Ngày xuất (ngày mua)<input id="xDate" type="date"></label>
+    <label>Bảo hành<select id="xBh"><option value="0">Không bảo hành</option><option value="3">3 tháng</option><option value="6">6 tháng</option><option value="12" selected>12 tháng</option><option value="18">18 tháng</option><option value="24">24 tháng</option><option value="36">36 tháng</option></select></label>
    </div>
+   <div class="note" id="xBhNote"></div>
    <div class="fld"><span>Seri hoặc MAC</span><div class="in2"><input id="xCode" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét mã máy cần xuất"><button class="cam" data-cam="xCode" aria-label="Chụp ảnh tem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
    <span class="msg" id="xMsg"></span>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri" id="bSellDone">✅ Xong xuất – lưu Excel</button><span class="note" id="xSlipNo"></span></div>
+   <div class="note">Quét hết máy của 1 khách rồi bấm “Xong xuất”. Đổi sang khách khác hoặc chuyển tab thì phiếu của khách trước cũng tự lưu Excel.</div>
   </div>
   <div class="sold-list" id="xList"></div>
+  <div id="slips" style="margin-top:18px"></div>
  </section>
 
  <!-- FIND -->
@@ -240,6 +245,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const fDate=s=>{if(!s)return'';const[y,m,d]=String(s).split('-');return d&&m?`${+d}/${+m}/${y}`:esc(s)};
+const addM=(ymd,m)=>{const[y,mo,d]=String(ymd).split('-').map(Number);if(!y)return'';const x=new Date(y,mo-1+m,d);if(x.getDate()!==d)x.setDate(0);return x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate())};
+const bhText=u=>{if(!u.bh)return'Không bảo hành';const left=Math.ceil((new Date(u.bhUntil+'T23:59:59')-new Date())/864e5);return `BH ${u.bh} tháng, đến ${fDate(u.bhUntil)}`+(left>=0?` (còn ${left} ngày)`:' (đã hết hạn)')};
+const sellInfo=()=>{const d=$('xDate').value||today(),bh=+$('xBh').value||0;return{customer:$('xCus').value.trim(),soldDate:d,bh,bhUntil:bh?addM(d,bh):''}};
 const fTime=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+d.getDate()+'/'+(d.getMonth()+1)};
 const nSer=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
 const hex=v=>String(v||'').toUpperCase().replace(/[^0-9A-F]/g,'');
@@ -272,7 +280,7 @@ const S={
  },
  async lotUnits(id){if(local)return L.units.filter(u=>u.lotId===id);return (await db.collection('units').where('lotId','==',id).limit(1000).get()).docs.map(unitOf)}
 };
-const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),ts:+v.ts||0}};
+const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),bh:+v.bh||0,bhUntil:String(v.bhUntil||''),ts:+v.ts||0}};
 const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[]}};
 const fail=e=>toast(e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
 
@@ -333,7 +341,7 @@ function renderUnits(){
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
  $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${esc(u.serial)}</td><td class="c">${esc(u.mac)}</td>
-  <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} ${fDate(u.soldDate)}</div>`:''}</td>
+  <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td><button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="6" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
 }
@@ -377,13 +385,13 @@ $('units').addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const u=units.find(x=>x.id===b.closest('tr').dataset.u);if(!u)return;const a=b.dataset.a;
  try{
   if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Chắc chắn?';return}await S.delUnit(u.id);recount(u.lotId);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)})}
-  else if(a==='sell'){const c=$('xCus').value.trim();await S.putUnit({...u,status:'sold',customer:c,soldDate:$('xDate').value||today()});recount(u.lotId);toast('Đã xuất '+(u.serial||u.mac)+(c?'':' (chưa ghi khách, nhập ở tab Quét xuất hàng)'),async()=>{await S.putUnit(u);recount(u.lotId)})}
-  else if(a==='unsell'){await S.putUnit({...u,status:'in',customer:'',soldDate:''});recount(u.lotId);toast('Đã nhập lại kho',async()=>{await S.putUnit(u);recount(u.lotId)})}
+  else if(a==='sell'){const c=$('xCus').value.trim();await S.putUnit({...u,status:'sold',...sellInfo()});recount(u.lotId);toast('Đã xuất '+(u.serial||u.mac)+(c?'':' (chưa ghi khách, nhập ở tab Quét xuất hàng)'),async()=>{await S.putUnit(u);recount(u.lotId)})}
+  else if(a==='unsell'){await S.putUnit({...u,status:'in',customer:'',soldDate:'',bh:0,bhUntil:''});recount(u.lotId);toast('Đã nhập lại kho',async()=>{await S.putUnit(u);recount(u.lotId)})}
  }catch(err){fail(err)}
 });
 
 /* ---------- sell ---------- */
-const sold=[];
+const sold=[];let cusPrev='';
 async function sellScan(){
  const raw=$('xCode').value.trim();if(!raw||busy)return;busy=true;
  try{
@@ -391,15 +399,18 @@ async function sellScan(){
   if(!f.length){flash('sellBox','xMsg','bad','Không tìm thấy máy có mã '+raw+' trong kho.');$('xCode').select();return}
   const u=f[0];
   if(u.status==='sold'){flash('sellBox','xMsg','bad',`Máy này đã xuất ngày ${fDate(u.soldDate)}${u.customer?' cho '+u.customer:''}.`);$('xCode').select();return}
-  const nu={...u,status:'sold',customer:$('xCus').value.trim(),soldDate:$('xDate').value||today()};
-  await S.putUnit(nu);recount(u.lotId);sold.unshift({before:u,after:nu});
+  const nu={...u,status:'sold',...sellInfo()};
+  await S.putUnit(nu);recount(u.lotId);sold.unshift({before:u,after:nu,at:Date.now()});
   flash('sellBox','xMsg','ok',`Đã xuất: ${u.type} ${u.model} – lô ${u.lotCode}`);$('xCode').value='';$('xCode').focus();renderSold();
  }catch(e){fail(e)}finally{busy=false}
 }
 function renderSold(){
- $('xList').innerHTML=sold.length?`<div class="meta">Đã xuất trong phiên này: ${sold.length} máy</div>`+sold.map((s,i)=>`<div class="sr"><div><b class="c" style="font-family:'Space Grotesk',monospace">${esc(s.after.serial||s.after.mac)}</b> <span class="meta">${esc(s.after.type)} · lô ${esc(s.after.lotCode)}${s.after.customer?' · '+esc(s.after.customer):''}</span></div><button class="mini" data-undo="${i}">Hoàn tác</button></div>`).join(''):'';
+ if($('xSlipNo'))$('xSlipNo').textContent=sold.length?`Phiếu đang quét: ${sold.length} máy`:'';
+ $('xList').innerHTML=sold.length?`<div class="meta">Đã xuất trong phiên này: ${sold.length} máy</div>`+sold.map((s,i)=>`<div class="sr"><div><b class="c" style="font-family:'Space Grotesk',monospace">${esc(s.after.serial||s.after.mac)}</b> <span class="meta">${esc(s.after.type)} · lô ${esc(s.after.lotCode)}${s.after.customer?' · '+esc(s.after.customer):''} · ${s.after.bh?'BH '+s.after.bh+' th':'không BH'}</span></div><button class="mini" data-undo="${i}">Hoàn tác</button></div>`).join(''):'';
 }
 $('xList').addEventListener('click',async e=>{const b=e.target.closest('[data-undo]');if(!b)return;const s=sold[+b.dataset.undo];try{await S.putUnit(s.before);recount(s.before.lotId);sold.splice(+b.dataset.undo,1);renderSold();toast('Đã hoàn tác')}catch(err){fail(err)}});
+$('xCus').addEventListener('focus',()=>{cusPrev=$('xCus').value.trim()});
+$('xCus').addEventListener('change',()=>{if(sold.length&&$('xCus').value.trim()!==cusPrev){const old=sold.slice();exportSlip('switch',old)}});
 $('xCode').addEventListener('keydown',e=>{if(isEnd(e)){e.preventDefault();sellScan()}});
 
 /* ---------- find ---------- */
@@ -410,7 +421,7 @@ async function doFind(){
   R.innerHTML=f.length?f.map(u=>{const o=lots.find(x=>x.id===u.lotId);return `<div class="res"><span class="ty ${tyCls(u.type)}" style="justify-self:start">${esc(u.type)}</span>
    <div class="c">${esc(u.serial||'—')}</div><div class="meta">MAC: <b>${esc(u.mac||'—')}</b> · Model: ${esc(u.model||'—')}</div>
    <div>Lô <b>${esc(u.lotCode)}</b>, nhập ngày ${fDate(o?.date)}${o?.sup?' · '+esc(o.sup):''}</div>
-   <div>${u.status==='sold'?`<span class="st sold">Đã xuất</span> ngày ${fDate(u.soldDate)}${u.customer?' cho <b>'+esc(u.customer)+'</b>':''}`:'<span class="st in">Đang trong kho</span>'}</div>
+   <div>${u.status==='sold'?`<span class="st sold">Đã bán</span> ngày mua <b>${fDate(u.soldDate)}</b>${u.customer?' · khách <b>'+esc(u.customer)+'</b>':''}<div>🛡️ <b>${esc(bhText(u))}</b></div>`:'<span class="st in">Đang trong kho</span>'}</div>
    ${o?`<button class="gh" data-lot="${esc(o.id)}" style="justify-self:start">Mở lô</button>`:''}</div>`}).join(''):`<div class="empty" style="grid-column:1/-1"><h2>Không tìm thấy</h2><p>Chưa có máy nào có seri hoặc MAC “${esc(raw)}”.</p></div>`;
  }catch(e){R.innerHTML='<p class="note">Không tra cứu được, thử lại nhé.</p>'}
 }
@@ -506,7 +517,7 @@ async function loadDemo(){
  try{let i=0;for(const[type,model,date,qty,scanned,soldN,mode,oui,sp]of spec){i++;
   const o={id:uid(),code:'MAU-'+date.slice(2).replace(/-/g,'')+'-'+pad(i),type,model,date,qty,mode,sup:'Dữ liệu mẫu',note:'Dữ liệu mẫu để chạy thử, có thể xoá',scanned,sold:soldN,ts:Date.now()};
   await S.putLot(o);
-  for(let k=0;k<scanned;k++){const u={lotId:o.id,lotCode:o.code,type,model,serial:sp+date.slice(2).replace(/-/g,'')+String(k+1).padStart(4,'0'),mac:mac(oui),status:k<soldN?'sold':'in',customer:k<soldN?cus[k%3]:'',soldDate:k<soldN?ds(1):'',ts:Date.now()-((scanned-k)*60000)};u.id=keyOf(u);await S.putUnit(u)}}
+  for(let k=0;k<scanned;k++){const u={lotId:o.id,lotCode:o.code,type,model,serial:sp+date.slice(2).replace(/-/g,'')+String(k+1).padStart(4,'0'),mac:mac(oui),status:k<soldN?'sold':'in',customer:k<soldN?cus[k%3]:'',soldDate:k<soldN?ds(1):'',bh:k<soldN?12:0,bhUntil:k<soldN?addM(ds(1),12):'',ts:Date.now()-((scanned-k)*60000)};u.id=keyOf(u);await S.putUnit(u)}}
   toast('Đã nạp 3 lô mẫu. Bấm vào một lô để quét thử.')}catch(e){fail(e)}
 }
 $('bDemo').onclick=loadDemo;
@@ -580,10 +591,12 @@ document.addEventListener('click',e=>{if(e.target.matches('[data-close]'))e.targ
 
 /* ---------- tabs, toast ---------- */
 function tab(t){
+ const wasSell=!$('vSell').hidden;
  const top=t==='lot'?'lots':t;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===top));
  $('vLots').hidden=t!=='lots';$('vLot').hidden=t!=='lot';$('vSell').hidden=t!=='sell';$('vFind').hidden=t!=='find';
  if(t!=='lot'&&cur&&sessNew>0)exportLot('leave',cur,units.slice());
+ if(t!=='sell'&&wasSell&&sold.length)exportSlip('leave',sold.slice());
  if(t!=='lot'){cur=null;if(unsubU){unsubU();unsubU=null}}
  if(t==='sell')setTimeout(()=>$('xCode').focus(),30);if(t==='find')setTimeout(()=>$('fCode').focus(),30);
 }
@@ -593,6 +606,9 @@ let tT,undoF=null;
 function toast(m,u){$('tMsg').textContent=m;undoF=u||null;$('tUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>{$('toast').hidden=true;undoF=null},u?7000:3000)}
 $('tUndo').onclick=async()=>{const f=undoF;undoF=null;$('toast').hidden=true;if(f)try{await f();toast('Đã hoàn tác')}catch(e){fail(e)}};
 $('xDate').value=today();
+try{const b=localStorage.getItem('khoQA.bh');if(b!==null)$('xBh').value=b}catch(e){}
+const bhNote=()=>{const i=sellInfo();$('xBhNote').textContent=i.bh?`🛡️ Máy quét xuất sẽ được bảo hành ${i.bh} tháng, đến hết ngày ${fDate(i.bhUntil)}.`:'Máy quét xuất sẽ ghi: Không bảo hành.'};
+$('xBh').onchange=()=>{try{localStorage.setItem('khoQA.bh',$('xBh').value)}catch(e){}bhNote()};$('xDate').addEventListener('change',bhNote);bhNote();
 
 /* ---------- excel per lot ---------- */
 const slug=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
@@ -605,8 +621,8 @@ async function lotBlob(lot,list,since,k){
  const isNew=u=>u.ts>since;
  const nNew=rows.filter(isNew).length,sold=rows.filter(u=>u.status==='sold').length;
  const info=[['Sản phẩm',lot.type],['Model',lot.model||'—'],['Ngày nhập',fDate(lot.date)],['Mã lô',lot.code],['Nhà cung cấp',lot.sup||'—'],['Số lượng lô',lot.qty],['Đã quét',rows.length],['Còn thiếu',Math.max(0,lot.qty-rows.length)],['Đã xuất bán',sold],['Mới nhập lần này',nNew],['Lần xuất file',k]];
- const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày xuất'];
- const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'']);
+ const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH'];
+ const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'']);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt=[[`PHIẾU NHẬP KHO – ${lot.type} ${lot.model||''}`],...info,[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
@@ -614,21 +630,21 @@ async function lotBlob(lot,list,since,k){
  }
  const wb=new ExcelJS.Workbook();wb.creator='Kho Quang Anh';
  const ws=wb.addWorksheet(slug(lot.code).slice(0,28)||'Lo');
- ws.columns=[{width:6},{width:22},{width:22},{width:18},{width:15},{width:12},{width:26},{width:12}];
+ ws.columns=[{width:6},{width:22},{width:22},{width:18},{width:15},{width:12},{width:26},{width:12},{width:11},{width:12}];
  const BLUE='FF1240E0',thin={style:'thin',color:{argb:'FFB8C4EE'}},box={top:thin,left:thin,bottom:thin,right:thin};
- ws.mergeCells('A1:H1');const t=ws.getCell('A1');t.value=`PHIẾU NHẬP KHO – ${String(lot.type).toUpperCase()}${lot.model?' '+lot.model:''}`;
+ ws.mergeCells('A1:J1');const t=ws.getCell('A1');t.value=`PHIẾU NHẬP KHO – ${String(lot.type).toUpperCase()}${lot.model?' '+lot.model:''}`;
  t.font={bold:true,size:16,color:{argb:'FFFFFFFF'}};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};t.alignment={vertical:'middle',horizontal:'center'};ws.getRow(1).height=30;
- ws.mergeCells('A2:H2');ws.getCell('A2').value=`Lô ${lot.code} · nhập ngày ${fDate(lot.date)} · xuất file lúc ${stamp(Date.now())}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
+ ws.mergeCells('A2:J2');ws.getCell('A2').value=`Lô ${lot.code} · nhập ngày ${fDate(lot.date)} · xuất file lúc ${stamp(Date.now())}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
  let r=4;
  for(const[a,b]of info){ws.mergeCells(`A${r}:B${r}`);ws.mergeCells(`C${r}:E${r}`);const la=ws.getCell('A'+r),va=ws.getCell('C'+r);la.value=a;va.value=b;la.font={bold:true};la.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF2FF'}};
   if(a==='Sản phẩm'||a==='Ngày nhập'||a==='Mã lô')va.font={bold:true,size:12};if(a==='Mới nhập lần này'&&nNew)va.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};
   for(const col of['A','B','C','D','E'])ws.getCell(col+r).border=box;r++}
  r++;const hr=r;ws.getRow(r).values=head;ws.getRow(r).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};c.alignment={horizontal:'center',vertical:'middle'};c.border=box});ws.getRow(r).height=22;
  for(const d of data){r++;const row=ws.getRow(r);row.values=d;const nw=d[4]==='Mới (lần này)';
-  for(let i=1;i<=8;i++){const c=row.getCell(i);c.border=box;if(nw)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(i===2||i===3)c.font={name:'Consolas',bold:true}}
+  for(let i=1;i<=10;i++){const c=row.getCell(i);c.border=box;if(nw)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(i===2||i===3)c.font={name:'Consolas',bold:true}}
   row.getCell(1).alignment={horizontal:'center'}}
  r++;ws.mergeCells(`A${r}:C${r}`);ws.getCell('A'+r).value=`TỔNG: ${rows.length} máy / ${lot.qty} máy của lô · ${nNew} máy mới lần này`;ws.getCell('A'+r).font={bold:true};
- ws.autoFilter={from:{row:hr,column:1},to:{row:Math.max(hr,r-1),column:8}};
+ ws.autoFilter={from:{row:hr,column:1},to:{row:Math.max(hr,r-1),column:10}};
  ws.views=[{state:'frozen',ySplit:hr}];
  ws.pageSetup={orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0};
  const buf=await wb.xlsx.writeBuffer();
@@ -653,6 +669,65 @@ async function exportLot(reason,lot,list){
 $('nAgain').onclick=()=>{if(lastFile)saveBlob(lastFile.blob,lastFile.name)};
 $('bXls').onclick=()=>exportLot('manual',cur,units.slice());
 $('bDone').onclick=()=>{if(!units.length)return toast('Lô này chưa có máy nào.');exportLot(sessNew?'leave':'manual',cur,units.slice())};
+
+/* ---------- phiếu xuất kho (excel) ---------- */
+const slipsLoad=()=>{try{return JSON.parse(localStorage.getItem('khoQA.slips'))||[]}catch(e){return[]}};
+const slipsSave=a=>{try{localStorage.setItem('khoQA.slips',JSON.stringify(a.slice(-200)))}catch(e){}};
+function slipCode(){const d=today().slice(2).replace(/-/g,''),n=slipsLoad().filter(x=>x.code.startsWith('PX'+d)).length+1;return 'PX'+d+'-'+pad(n)}
+function renderSlips(){
+ const a=slipsLoad().slice().reverse().slice(0,15);
+ $('xSlipNo').textContent=sold.length?`Phiếu đang quét: ${sold.length} máy`:'';
+ $('slips').innerHTML=a.length?'<h3 style="margin:0 0 8px">Phiếu xuất gần đây</h3><div class="sold-list">'+a.map(x=>`<div class="sr"><div><b>${esc(x.code)}</b> · ${esc(x.customer||'Khách lẻ')} <span class="meta">· xuất ${fDate(x.date)} · ${x.items.length} máy</span><div class="meta">${esc(x.file)}</div></div><button class="mini" data-slip="${esc(x.code)}">⬇ Tải lại</button></div>`).join('')+'</div>':'';
+}
+async function slipBlob(sl){
+ const sum={};for(const it of sl.items){const k=it.type+(it.model?' – '+it.model:'');sum[k]=(sum[k]||0)+1}
+ const head=['STT','Sản phẩm','Model','Số seri','Địa chỉ MAC','Ngày mua','Bảo hành','Hết hạn BH','Lô nhập','Ngày nhập'];
+ const data=sl.items.map((it,i)=>[i+1,it.type,it.model,it.serial,it.mac,fDate(it.soldDate||sl.date),it.bh?it.bh+' tháng':'Không BH',it.bhUntil?fDate(it.bhUntil):'',it.lotCode,fDate(it.lotDate)]);
+ if(!window.ExcelJS){
+  const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const txt=[['PHIẾU XUẤT KHO '+sl.code],['Khách hàng',sl.customer],['Ngày mua',fDate(sl.date)],[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
+  return{blob:new Blob(['\ufeff'+txt],{type:'text/csv'}),ext:'csv'};
+ }
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(sl.code);
+ ws.columns=[{width:6},{width:18},{width:18},{width:20},{width:20},{width:12},{width:11},{width:12},{width:15},{width:12}];
+ const RED='FFC0392B',thin={style:'thin',color:{argb:'FFE3C4C0'}},box={top:thin,left:thin,bottom:thin,right:thin};
+ ws.mergeCells('A1:J1');const t=ws.getCell('A1');t.value='PHIẾU XUẤT KHO';t.font={bold:true,size:18,color:{argb:'FFFFFFFF'}};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:RED}};t.alignment={horizontal:'center',vertical:'middle'};ws.getRow(1).height=32;
+ ws.mergeCells('A2:J2');ws.getCell('A2').value=`Số phiếu ${sl.code} · lập lúc ${stamp(sl.at)}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
+ let r=4;
+ const bhs=[...new Set(sl.items.map(it=>it.bh?it.bh+' tháng':'Không BH'))].join(', ');
+ const info=[['Khách hàng / đơn',sl.customer||'Khách lẻ'],['Ngày mua (ngày xuất)',fDate(sl.date)],['Bảo hành',bhs],['Số phiếu',sl.code],['Tổng số máy',sl.items.length],...Object.entries(sum).map(([k,v])=>['  '+k,v+' máy'])];
+ for(const[a,b]of info){ws.mergeCells(`A${r}:B${r}`);ws.mergeCells(`C${r}:E${r}`);const la=ws.getCell('A'+r),va=ws.getCell('C'+r);la.value=a;va.value=b;la.font={bold:true};la.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFDECEA'}};if(a!=='Số phiếu')va.font={bold:true,size:12};for(const col of['A','B','C','D','E'])ws.getCell(col+r).border=box;r++}
+ r++;const hr=r;ws.getRow(r).values=head;ws.getRow(r).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:RED}};c.alignment={horizontal:'center'};c.border=box});
+ for(const d of data){r++;const row=ws.getRow(r);row.values=d;for(let i=1;i<=10;i++){row.getCell(i).border=box;if(i===4||i===5)row.getCell(i).font={name:'Consolas',bold:true}}row.getCell(1).alignment={horizontal:'center'}}
+ r++;ws.mergeCells(`A${r}:E${r}`);ws.getCell('A'+r).value=`TỔNG CỘNG: ${sl.items.length} máy`;ws.getCell('A'+r).font={bold:true,size:12};
+ r+=2;ws.getCell('B'+r).value='Người nhận hàng';ws.getCell('H'+r).value='Người xuất kho';ws.getCell('B'+r).font=ws.getCell('H'+r).font={bold:true};
+ ws.getCell('B'+(r+1)).value='(ký, ghi rõ họ tên)';ws.getCell('H'+(r+1)).value='(ký, ghi rõ họ tên)';ws.getCell('B'+(r+1)).font=ws.getCell('H'+(r+1)).font={italic:true,color:{argb:'FF888888'}};
+ ws.views=[{state:'frozen',ySplit:hr}];ws.pageSetup={orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0};
+ return{blob:new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),ext:'xlsx'};
+}
+async function exportSlip(reason,list){
+ list=(list||sold).slice();if(!list.length)return toast('Chưa quét máy nào để xuất.');
+ const first=list[list.length-1].after;
+ const sl={code:slipCode(),at:Date.now(),customer:first.customer||'',date:first.soldDate||today(),
+  items:list.slice().reverse().map(s=>{const u=s.after,o=lots.find(x=>x.id===u.lotId);return{serial:u.serial,mac:u.mac,type:u.type,model:u.model,lotCode:u.lotCode,lotDate:o?o.date:'',at:s.at||Date.now(),bh:u.bh||0,bhUntil:u.bhUntil||'',soldDate:u.soldDate||''}})};
+ // the scanned items now belong to this slip
+ for(const s of list){const i=sold.indexOf(s);if(i>=0)sold.splice(i,1)}
+ renderSold();
+ try{
+  const{blob,ext}=await slipBlob(sl);
+  const name=['Xuat-kho',slug(sl.customer||'Khach-le'),vnDate(sl.date),sl.code].join('_')+'.'+ext;
+  sl.file=name;const a=slipsLoad();a.push(sl);slipsSave(a);
+  saveBlob(blob,name);lastFile={blob,name};
+  const sum={};for(const it of sl.items){const k=it.type+(it.model?' – '+it.model:'');sum[k]=(sum[k]||0)+1}
+  $('nT').textContent='✅ Đã lưu phiếu xuất kho '+sl.code;
+  $('nB').innerHTML=`<div>Khách hàng: <b>${esc(sl.customer||'Khách lẻ')}</b></div><div>Ngày mua: <b>${fDate(sl.date)}</b> · Tổng: <b>${sl.items.length} máy</b></div><div>🛡️ Bảo hành: <b>${esc([...new Set(sl.items.map(it=>it.bh?it.bh+' tháng, đến '+fDate(it.bhUntil):'Không bảo hành'))].join('; '))}</b></div>${Object.entries(sum).map(([k,v])=>`<div class="meta">• ${esc(k)}: ${v} máy</div>`).join('')}<div class="meta">File: ${esc(name)}<br>Đã lưu vào thư mục Tải xuống (Download) của máy.</div>`;
+  beep(true);if(!$('dNote').open)$('dNote').showModal();
+ }catch(e){toast('Không tạo được file Excel phiếu xuất.')}
+ renderSlips();
+}
+$('bSellDone').onclick=()=>exportSlip('manual');
+$('slips').addEventListener('click',async e=>{const b=e.target.closest('[data-slip]');if(!b)return;const sl=slipsLoad().find(x=>x.code===b.dataset.slip);if(!sl)return;try{const{blob}=await slipBlob(sl);saveBlob(blob,sl.file)}catch(err){toast('Không tạo được file.')}});
+renderSlips();
 
 /* ---------- install as app ---------- */
 {
