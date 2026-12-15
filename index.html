@@ -73,7 +73,8 @@ main{padding-bottom:60px}
 .cam{flex:none;width:48px;padding:0;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}
 .cam svg{width:22px;height:22px}
 .msg{min-height:28px;font-weight:600}
-.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
+.fix{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}.fix button{border-color:var(--bad)}
+.miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -108,7 +109,7 @@ pre{white-space:pre;overflow:auto;background:var(--pale);border-radius:10px;padd
 .he{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
 .he:hover{border-color:var(--coL)}
 .ek{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
-.ek.nhap{background:var(--pale);color:var(--coL)}.ek.xuat{background:light-dark(#e2f6ea,#0f2e1e);color:var(--ok)}.ek.tra{background:light-dark(#fff2cc,#3a2f0b);color:light-dark(#8a5a00,#f3c969)}
+.ek.nhap{background:var(--pale);color:var(--coL)}.ek.xuat{background:light-dark(#e2f6ea,#0f2e1e);color:var(--ok)}.ek.chuyen{background:var(--pale);color:var(--coL)}.ek.tra{background:light-dark(#fff2cc,#3a2f0b);color:light-dark(#8a5a00,#f3c969)}
 .he .w{font-size:12px;color:var(--mute)}.he .c2{font-family:ui-monospace,Consolas,monospace;font-weight:700;word-break:break-all}
 .dt{background:var(--card);border:2px solid var(--coL);border-radius:16px;padding:16px;display:grid;gap:12px;margin-top:6px}
 .dt h3{margin:0;font-size:18px}.dt .kv{display:grid;grid-template-columns:minmax(110px,auto) 1fr;gap:6px 12px;font-size:14px}
@@ -185,8 +186,9 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
    </div>
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu máy (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
-   <div class="note">Súng quét: quét tem seri, con trỏ tự nhảy sang ô MAC, quét tiếp là tự lưu. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
+   <div class="fix" id="sFix" hidden></div>
+   <div class="note"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
@@ -221,7 +223,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <div id="fRes"></div>
   <h2 class="hh">📜 Lịch sử nhập xuất toàn kho</h2>
   <div class="bar hf">
-   <select id="hK" aria-label="Loại"><option value="">Tất cả</option><option value="nhap">📥 Nhập kho</option><option value="xuat">📤 Xuất bán</option><option value="tra">↩️ Nhập lại kho</option></select>
+   <select id="hK" aria-label="Loại"><option value="">Tất cả</option><option value="nhap">📥 Nhập kho</option><option value="xuat">📤 Xuất bán</option><option value="tra">↩️ Nhập lại kho</option><option value="chuyen">🔁 Chuyển lô</option></select>
    <label class="dl">Từ <input type="date" id="hFrom"></label><label class="dl">Đến <input type="date" id="hTo"></label>
    <input id="hQ" autocomplete="off" placeholder="Lọc theo khách, lô, model, seri, MAC…">
    <button class="gh" id="hXls">⬇ Excel lịch sử</button>
@@ -236,6 +238,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div class="lvb">
   <div class="lvs" id="lvS"></div>
   <div class="msg" id="lvMsg">Đưa tem mã vạch vào khung trắng</div>
+  <div class="fix" id="lvFix" hidden></div>
   <div class="foot"><button type="button" class="gh" id="lvTorch" hidden>Bật đèn</button><button type="button" class="pri" id="lvDone">Xong</button></div>
  </div>
 </dialog>
@@ -366,7 +369,7 @@ function renderLots(){
 
 /* ---------- render: lot detail ---------- */
 function openLot(id){
- cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;
+ cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;pend=null;lastId='';hideFix();
  $('sSer').value='';$('sMac').value='';$('sMsg').textContent='';$('uq').value='';
  tab('lot');units=[];renderLot();
  if(unsubU)unsubU();unsubU=null;
@@ -393,7 +396,7 @@ function renderUnits(){
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
- $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${esc(u.serial)}</td><td class="c">${esc(u.mac)}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
+ $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td><button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
@@ -402,48 +405,79 @@ function renderUnits(){
 /* ---------- scanning into a lot ---------- */
 let flashT;
 function flash(box,msgEl,cls,txt){const b=$(box);b.classList.remove('okf','badf');b.classList.add(cls==='ok'?'okf':'badf');const m=$(msgEl);m.className='msg '+cls;m.textContent=txt;beep(cls==='ok');clearTimeout(flashT);flashT=setTimeout(()=>b.classList.remove('okf','badf'),900)}
-function route(from){
- // quét nhầm ô: MAC vào ô seri thì chuyển sang ô MAC, seri vào ô MAC thì chuyển về ô seri
- if(cur.mode!=='both')return;const S_=$('sSer'),M_=$('sMac');
- if(from==='sSer'&&macLike(S_.value)){if(!M_.value.trim())M_.value=noPfx(S_.value).trim();S_.value=''}
- if(from==='sMac'&&serLike(M_.value)){if(!S_.value.trim())S_.value=M_.value.trim();M_.value=''}
+let busy=false,pend=null,lastId='';
+// quét tới đâu lưu tới đó: mỗi mã quét được lưu ngay; mã thứ hai (seri hoặc MAC) ghép vào máy vừa lưu
+function showFields(){const S_=$('sSer'),M_=$('sMac');S_.value=pend?.serial||'';M_.value=pend?.mac||'';
+ (pend&&cur.mode==='both'?(pend.serial?M_:S_):firstField()).focus()}
+async function dupOf(ser,mac,self){const d=[];if(ser)for(const u of await S.find(ser))if(u.serial===ser&&u.id!==self)d.push(u);if(mac)for(const u of await S.find(mac))if(akey(u.mac)===akey(mac)&&u.id!==self)d.push(u);return d[0]||null}
+let fullSent='';
+function checkFull(list){if(!cur||cur.qty<=0||fullSent===cur.id)return;if(list.length<cur.qty)return;
+ if(cur.mode==='both'&&list.some(u=>!u.serial||!u.mac))return;fullSent=cur.id;exportLot('full',cur,list)}
+function hideFix(){$('sFix').hidden=true;$('lvFix').hidden=true}
+function showFix(d){
+ const h=`<button class="gh" data-fix="move">🔁 Chuyển máy này sang lô ${esc(cur.code)}</button><button class="gh" data-fix="open">Mở lô ${esc(d.lotCode)}</button>`;
+ for(const id of['sFix','lvFix']){const e=$(id);e.innerHTML=h;e.hidden=false;e._d=d}
 }
-function nextOrSave(){const m=cur.mode,sv=$('sSer').value.trim(),mv=$('sMac').value.trim();
- if((m==='mac'||sv)&&(m==='serial'||mv))return saveScan();
- (m!=='mac'&&!sv?$('sSer'):$('sMac')).focus();
- $('sMsg').className='msg';$('sMsg').textContent=sv?'Đã có seri, giờ quét tem MAC':'Đã có MAC, giờ quét tem seri'}
-let busy=false;
-async function saveScan(){
- if(busy||!cur)return;
- const mode=cur.mode,ser=nSer($('sSer').value),macRaw=$('sMac').value.trim(),mac=macRaw?macVal(macRaw):'';
- if(mode!=='mac'&&!ser){$('sSer').focus();return}
- if(mode!=='serial'&&!macRaw){$('sMac').focus();return}
- if(macRaw&&!mac){flash('scanBox','sMsg','bad','Mã MAC không hợp lệ (chỉ gồm chữ và số, ít nhất 4 ký tự).');$('sMac').select();return}
+async function moveHere(d){
+ if(!cur||busy)return;busy=true;
+ try{const nu={...d,lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,ts:Date.now(),hist:addH(d,{k:'chuyen',from:d.lotCode,lot:cur.code})};
+  await S.putUnit(nu);recount(d.lotId);recount(cur.id);sessNew++;hideFix();
+  const need=cur.mode==='both'&&(!nu.serial||!nu.mac);pend=need?nu:null;lastId=need?'':nu.id;
+  flash('scanBox','sMsg','ok',`🔁 Đã chuyển máy ${nu.serial||'—'} / ${nu.mac||'—'} từ lô ${d.lotCode} sang lô ${cur.code}${need?' – quét tiếp tem '+(nu.serial?'MAC':'seri'):''}`);
+  if(live)lvMsg('sMsg'),lvState();showFields();
+ }catch(e){fail(e)}finally{busy=false}
+}
+for(const id of['sFix','lvFix'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;const d=$(id)._d;if(!d)return;
+ if(b.dataset.fix==='move')moveHere(d);else{hideFix();if(live)stopLive();openLot(d.lotId)}});
+async function scanIn(raw,from){
+ if(busy||!cur)return;hideFix();raw=String(raw||'').trim();if(!raw){showFields();return}
+ const m=cur.mode;let kind;
+ if(m==='serial')kind='s';else if(m==='mac')kind='m';
+ else if(macLike(raw))kind='m';else if(serLike(raw))kind='s';
+ else if(from==='sMac')kind='m';else if(from==='sSer')kind='s';
+ else kind=pend&&pend.serial&&!pend.mac?'m':'s';
+ const ser=kind==='s'?nSer(raw):'',mac=kind==='m'?macVal(noPfx(raw).trim()):'';
+ if(kind==='s'&&!ser){flash('scanBox','sMsg','bad','Không đọc được số seri: '+raw);showFields();return}
+ if(kind==='m'&&!mac){flash('scanBox','sMsg','bad','Mã MAC không hợp lệ (chỉ gồm chữ và số, ít nhất 4 ký tự): '+raw);showFields();return}
+ if(pend&&((ser&&pend.serial===ser)||(mac&&pend.mac&&akey(pend.mac)===akey(mac)))){showFields();return}
  busy=true;
  try{
-  const dup=new Map();
-  if(ser)for(const u of await S.find(ser))if(u.serial===ser)dup.set(u.id,u);
-  if(mac)for(const u of await S.find(mac))if(akey(u.mac)===akey(mac))dup.set(u.id,u);
-  if(dup.size){const u=[...dup.values()][0];flash('scanBox','sMsg','bad',`Trùng! ${u.serial===ser&&ser?'Seri '+ser:'MAC '+mac} đã có trong lô ${u.lotCode}.`);$(mode==='mac'?'sMac':'sSer').select();return}
-  const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:ser,mac,status:'in',customer:'',soldDate:'',ts:Date.now(),hist:[{k:'nhap',at:Date.now(),lot:cur.code,lotDate:cur.date,sup:cur.sup||''}]};u.id=keyOf(u);
-  await S.putUnit(u);recount(cur.id);
-  const n=units.some(x=>x.id===u.id)?units.length:units.length+1;
-  flash('scanBox','sMsg',n>cur.qty?'warn':'ok',`Đã lưu máy #${n}${n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':''}: ${[ser,mac].filter(Boolean).join(' · ')}`);
-  sessNew++;
-  if(n===cur.qty&&cur.qty>0)exportLot('full',cur,units.some(x=>x.id===u.id)?units:[...units,u]);
-  $('sSer').value='';$('sMac').value='';firstField().focus();
+  const attach=m==='both'&&pend&&(ser?!pend.serial:!pend.mac);
+  const d=await dupOf(ser,mac,attach?pend.id:'');
+  if(d){
+   if(d.id===lastId){$('sMsg').className='msg';$('sMsg').textContent='Máy này vừa lưu xong rồi – quét tem của máy tiếp theo.';showFields();return}
+   flash('scanBox','sMsg','bad',`Trùng! ${ser?'Seri '+ser:'MAC '+mac} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode}${d.serial||d.mac?' (máy '+(d.serial||'—')+' / '+(d.mac||'—')+')':''}${d.status==='sold'?' – máy này đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);
+   if(d.lotId!==cur.id&&d.status!=='sold')showFix(d);showFields();return}
+  const before=units.filter(x=>!pend||x.id!==pend.id);
+  if(attach){
+   const nu={...pend,serial:ser||pend.serial,mac:mac||pend.mac};nu.id=keyOf(nu);
+   if(nu.id!==pend.id)await S.delUnit(pend.id);
+   await S.putUnit(nu);recount(cur.id);
+   const no=before.filter(x=>x.ts<=nu.ts&&x.id!==nu.id).length+1;
+   pend=null;lastId=nu.id;
+   flash('scanBox','sMsg','ok',`✅ Đã lưu đủ máy #${no}: ${nu.serial} / ${nu.mac}`);
+   showFields();checkFull([...before.filter(x=>x.id!==nu.id),nu]);
+  }else{
+   const prev=pend;
+   const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:ser,mac,status:'in',customer:'',soldDate:'',ts:Date.now(),hist:[{k:'nhap',at:Date.now(),lot:cur.code,lotDate:cur.date,sup:cur.sup||''}]};u.id=keyOf(u);
+   await S.putUnit(u);recount(cur.id);sessNew++;
+   const list=[...units.filter(x=>x.id!==u.id),u],n=before.filter(x=>x.id!==u.id).length+(prev?1:0)+1,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
+   const warnPrev=prev?` (máy trước ${prev.serial||prev.mac} chưa có ${prev.serial?'MAC':'seri'})`:'';
+   if(m==='both'){pend=u;lastId='';flash('scanBox','sMsg',over||warnPrev?'warn':'ok',`💾 Đã lưu máy #${n}: ${ser?'seri '+ser:'MAC '+mac} – quét tiếp tem ${ser?'MAC':'seri'}${over}${warnPrev}`)}
+   else{pend=null;lastId=u.id;flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu máy #${n}: ${ser||mac}${over}`);checkFull(list)}
+   showFields();
+  }
  }catch(e){fail(e)}finally{busy=false}
 }
 const isEnd=e=>e.key==='Enter'||(e.key==='Tab'&&!e.shiftKey&&e.target.value.trim());
-$('sSer').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();route('sSer');nextOrSave()});
-$('sMac').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();route('sMac');nextOrSave()});
-$('bSave').onclick=saveScan;
+for(const id of['sSer','sMac']){$(id).addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();scanIn($(id).value,id)});$(id).addEventListener('focus',()=>$(id).select())}
+$('bSave').onclick=async()=>{const S_=$('sSer').value.trim(),M_=$('sMac').value.trim();if(S_&&S_!==(pend?.serial||''))await scanIn(S_,'sSer');if(M_&&M_!==(pend?.mac||''))await scanIn(M_,'sMac');if(!S_&&!M_)showFields()};
 $('uq').oninput=renderUnits;$('us').onchange=renderUnits;
 
 $('units').addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const u=units.find(x=>x.id===b.closest('tr').dataset.u);if(!u)return;const a=b.dataset.a;
  try{
-  if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Chắc chắn?';return}await S.delUnit(u.id);recount(u.lotId);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)})}
+  if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Chắc chắn?';return}if(pend&&pend.id===u.id){pend=null;showFields()}await S.delUnit(u.id);recount(u.lotId);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='sell'){const c=$('xCus').value.trim();await S.putUnit(sellU(u));recount(u.lotId);toast('Đã xuất '+(u.serial||u.mac)+(c?'':' (chưa ghi khách, nhập ở tab Quét xuất hàng)'),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='unsell'){await S.putUnit({...u,status:'in',customer:'',soldDate:'',bh:0,bhUntil:'',hist:addH(u,{k:'tra',customer:u.customer||'',date:today()})});recount(u.lotId);toast('Đã nhập lại kho',async()=>{await S.putUnit(u);recount(u.lotId)})}
  }catch(err){fail(err)}
@@ -461,10 +495,11 @@ function histOf(u){
  for(const e of h)if(e.k==='xuat'&&!e.slip)e.slip=slipFor(u,e);
  return h.sort((a,b)=>a.at-b.at);
 }
-const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho'};
+const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho',chuyen:'🔁 Chuyển lô'};
 function evText(e){
  if(e.k==='nhap')return `Lô <b>${esc(e.lot||'')}</b>${e.lotDate?' · ngày nhập lô <b>'+fDate(e.lotDate)+'</b>':''}${e.sup?' · NCC '+esc(e.sup):''}`;
  if(e.k==='xuat')return `Khách <b>${esc(e.customer||'Khách lẻ')}</b> · ngày mua <b>${fDate(e.date)}</b> · ${e.bh?'BH '+e.bh+' tháng đến '+fDate(e.bhUntil):'Không BH'}${e.slip?' · phiếu <b>'+esc(e.slip)+'</b>':''}`;
+ if(e.k==='chuyen')return `Chuyển từ lô <b>${esc(e.from||'')}</b> sang lô <b>${esc(e.lot||'')}</b>`;
  return `Khách trả lại / hủy xuất${e.customer?' (trước đó bán cho <b>'+esc(e.customer)+'</b>)':''}`;
 }
 function detailCard(u){
@@ -590,18 +625,7 @@ async function handleLive(txt){
  try{const t=live.target;
   if(t==='fCode'){$('fCode').value=txt;stopLive();doFind();return true}
   if(t==='xCode'){$('xCode').value=txt;await sellScan();lvMsg('xMsg');lvState();return true}
-  const m=cur.mode,S_=$('sSer'),M_=$('sMac');
-  if(m==='serial')S_.value=nSer(txt);
-  else if(m==='mac'){if(!macVal(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã này không phải MAC: '+txt;beep(false);return true}M_.value=txt}
-  else{
-   if(macLike(txt)){if(M_.value){if(macVal(txt)!==macVal(M_.value)){$('lvMsg').className='msg';$('lvMsg').textContent='Đã có MAC, giờ quét tem seri'}return true}M_.value=noPfx(txt).trim()}
-   else if(!S_.value){if(macVal(txt)&&macVal(txt)===macVal(M_.value))return true;S_.value=nSer(txt)}
-   else if(!M_.value&&nSer(txt)!==S_.value){if(!macVal(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã thứ hai không phải MAC: '+txt;beep(false);return true}M_.value=txt}
-   else return true;
-  }
-  const done=(m==='mac'||S_.value)&&(m==='serial'||M_.value);
-  if(done){await saveScan();lvMsg('sMsg');if($('sMsg').classList.contains('bad')){S_.value='';M_.value=''}}
-  else{beep(true);$('lvMsg').className='msg';$('lvMsg').textContent=S_.value&&!M_.value?'Đã đọc seri, giờ quét tem MAC':'Đã đọc MAC, giờ quét tem seri'}
+  await scanIn(txt,'cam');lvMsg('sMsg');
   lvState();return true;
  }finally{liveBusy=false}
 }
@@ -691,13 +715,11 @@ $('camFile').addEventListener('change',async()=>{
  let codes=[];try{codes=await decode(f)}catch(e){}
  if(!codes.length){if(box)flash(box[0],box[1],'bad','Không đọc được mã. Chụp gần, rõ nét, đủ sáng và thẳng tem.');else toast('Không đọc được mã trong ảnh');return}
  if(t==='sSer'||t==='sMac'){
-  const macs=codes.filter(macLike).map(c=>noPfx(c).trim()),others=codes.filter(c=>!macLike(c));
-  if(cur.mode!=='mac'&&!$('sSer').value)$('sSer').value=nSer(others[0]||(t==='sSer'&&cur.mode==='serial'?codes[0]:''));
-  if(cur.mode!=='serial'&&!$('sMac').value)$('sMac').value=t==='sMac'?(macs[0]||codes[0]):(macs[0]||'');
-  if(t==='sSer'&&cur.mode==='serial')$('sSer').value=nSer(codes[0]);
-  if(t==='sMac'&&cur.mode==='mac')$('sMac').value=macs[0]||codes[0];
-  const ok=(cur.mode==='mac'||$('sSer').value)&&(cur.mode==='serial'||$('sMac').value);
-  if(ok)saveScan();else{$('sMsg').className='msg';$('sMsg').textContent=`Đọc được ${codes.length} mã. Hãy chụp tiếp tem còn lại.`;(cur.mode!=='mac'&&!$('sSer').value?$('sSer'):$('sMac')).focus()}
+  // ảnh có thể chứa cả seri và MAC: lưu từng mã, seri trước rồi MAC
+  const macs=codes.filter(macLike),others=codes.filter(c=>!macLike(c));
+  const list=cur.mode==='serial'?[others[0]||codes[0]]:cur.mode==='mac'?[macs[0]||codes[0]]:[...others.slice(0,1),...macs.slice(0,1)];
+  if(!list.length)list.push(codes[0]);
+  for(const c of list)await scanIn(c,list.length===1?t:'cam');
  }else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
 });
 
