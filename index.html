@@ -157,8 +157,8 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
    <div class="track"><i id="pBar"></i></div>
    <div class="fields">
-    <div class="fld" id="fS"><span>Số seri</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
-    <div class="fld" id="fM"><span>Địa chỉ MAC</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
+    <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
+    <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
    </div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu máy (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="note">Súng quét: quét tem seri, con trỏ tự nhảy sang ô MAC, quét tiếp là tự lưu. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
@@ -257,7 +257,16 @@ const nMac=v=>{const h=hex(noPfx(v));return h.length===12?h.match(/../g).join(':
 // seri công ty: 525 + 5 số (tem vàng)
 const serialLike=v=>/^525\d{5}$/.test(String(v||'').trim());
 // MAC: có dấu phân cách, hoặc 12 ký tự 0-9/A-F có ít nhất 1 chữ (VD 1810002380AB), hoặc có chữ MAC: phía trước
-const macLike=v=>{const t=String(v||'').trim(),h=noPfx(t).replace(/\s+/g,'');if(serialLike(h))return false;return looksMac(h)||(/^[0-9A-F]{12}$/i.test(h)&&(/[A-F]/i.test(h)||/^\s*MAC/i.test(t)))};
+const shp=v=>{v=String(v||'').toUpperCase().replace(/[^0-9A-Z]/g,'');return v.slice(0,2)+'|'+v.length};
+const cleanCode=v=>{const t=noPfx(v).trim().toUpperCase().replace(/\s+/g,'');return /^[0-9A-Z][0-9A-Z\-_.:\/]{3,39}$/.test(t)?t:''};
+// MAC chuẩn 12 ký tự -> dạng 18:10:00:23:80:AB; mã MAC kiểu tivi (VD YL43KDA261022002) giữ nguyên
+const macVal=v=>nMac(v)||cleanCode(v);
+const learned=(h,f)=>{if(!cur||!units.length)return false;const sh=shp(h);return units.some(u=>u[f]&&shp(u[f])===sh)};
+const macLike=v=>{const t=String(v||'').trim(),h=noPfx(t).replace(/\s+/g,'');if(serialLike(h))return false;
+ if(looksMac(h)||(/^[0-9A-F]{12}$/i.test(h)&&(/[A-F]/i.test(h)||/^\s*MAC/i.test(t))))return true;
+ if(/^YL[0-9A-Z]{8,}$/i.test(h))return true; // mã MAC tivi WOOLPAD
+ return learned(h,'mac')&&!learned(h,'serial')};
+const serLike=v=>{const h=String(v||'').trim();return serialLike(h)||(learned(h,'serial')&&!learned(h,'mac'))};
 const seg=v=>v.replace(/[^A-Za-z0-9_\-.~:@+]/g,'-').slice(0,180);
 const tyCls=t=>t==='Đầu karaoke'?'k':t==='Tivi WOOLPAD'?'t':'';
 
@@ -269,14 +278,14 @@ function beep(ok){try{ac=ac||new (window.AudioContext||window.webkitAudioContext
 let db=null,local=false,lots=[],cur=null,units=[],unsubU=null;
 const LS='khoQA.v1';let L={lots:[],units:[]};
 const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify(L))}catch(e){}};
-const keyOf=u=>u.serial?'S_'+seg(u.serial):'M_'+hex(u.mac);
+const keyOf=u=>u.serial?'S_'+seg(u.serial):'M_'+seg(u.mac.replace(/:/g,''));
 const S={
  async putLot(o){if(local){const i=L.lots.findIndex(x=>x.id===o.id);i<0?L.lots.push(o):L.lots[i]=o;lsSave();lots=L.lots.slice();renderLots();if(cur&&cur.id===o.id){cur=o;renderLot()}}else{const{id,...b}=o;await db.collection('lots').doc(id).set(b)}},
  async delLot(id){if(local){L.lots=L.lots.filter(x=>x.id!==id);L.units=L.units.filter(u=>u.lotId!==id);lsSave();lots=L.lots.slice();renderLots()}else{const s=await db.collection('units').where('lotId','==',id).limit(1000).get();for(const d of s.docs)await db.collection('units').doc(d.id).delete();await db.collection('lots').doc(id).delete()}},
  async putUnit(u){if(local){const i=L.units.findIndex(x=>x.id===u.id);i<0?L.units.push(u):L.units[i]=u;lsSave();localUnits()}else{const{id,...b}=u;await db.collection('units').doc(id).set(b)}},
  async delUnit(id){if(local){L.units=L.units.filter(x=>x.id!==id);lsSave();localUnits()}else await db.collection('units').doc(id).delete()},
  async find(raw){
-  const s=nSer(raw),m=nMac(raw),out=new Map();
+  const s=nSer(raw),m=macVal(raw),out=new Map();
   if(local){for(const u of L.units)if((s&&u.serial===s)||(m&&u.mac===m))out.set(u.id,u);return[...out.values()]}
   const add=snap=>{for(const d of snap.docs)out.set(d.id,unitOf(d))};
   if(s){const d=await db.collection('units').doc('S_'+seg(s)).get();if(d.exists)out.set(d.id,unitOf(d));add(await db.collection('units').where('serial','==',s).limit(5).get())}
@@ -358,7 +367,7 @@ function route(from){
  // quét nhầm ô: MAC vào ô seri thì chuyển sang ô MAC, seri vào ô MAC thì chuyển về ô seri
  if(cur.mode!=='both')return;const S_=$('sSer'),M_=$('sMac');
  if(from==='sSer'&&macLike(S_.value)){if(!M_.value.trim())M_.value=noPfx(S_.value).trim();S_.value=''}
- if(from==='sMac'&&serialLike(M_.value)){if(!S_.value.trim())S_.value=M_.value.trim();M_.value=''}
+ if(from==='sMac'&&serLike(M_.value)){if(!S_.value.trim())S_.value=M_.value.trim();M_.value=''}
 }
 function nextOrSave(){const m=cur.mode,sv=$('sSer').value.trim(),mv=$('sMac').value.trim();
  if((m==='mac'||sv)&&(m==='serial'||mv))return saveScan();
@@ -367,10 +376,10 @@ function nextOrSave(){const m=cur.mode,sv=$('sSer').value.trim(),mv=$('sMac').va
 let busy=false;
 async function saveScan(){
  if(busy||!cur)return;
- const mode=cur.mode,ser=nSer($('sSer').value),macRaw=$('sMac').value.trim(),mac=macRaw?nMac(macRaw):'';
+ const mode=cur.mode,ser=nSer($('sSer').value),macRaw=$('sMac').value.trim(),mac=macRaw?macVal(macRaw):'';
  if(mode!=='mac'&&!ser){$('sSer').focus();return}
  if(mode!=='serial'&&!macRaw){$('sMac').focus();return}
- if(macRaw&&!mac){flash('scanBox','sMsg','bad','MAC không hợp lệ (cần 12 ký tự 0-9, A-F).');$('sMac').select();return}
+ if(macRaw&&!mac){flash('scanBox','sMsg','bad','Mã MAC không hợp lệ (chỉ gồm chữ và số, ít nhất 4 ký tự).');$('sMac').select();return}
  busy=true;
  try{
   const dup=new Map();
@@ -466,11 +475,11 @@ async function handleLive(txt){
   if(t==='xCode'){$('xCode').value=txt;await sellScan();lvMsg('xMsg');lvState();return true}
   const m=cur.mode,S_=$('sSer'),M_=$('sMac');
   if(m==='serial')S_.value=nSer(txt);
-  else if(m==='mac'){if(!nMac(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã này không phải MAC: '+txt;beep(false);return true}M_.value=txt}
+  else if(m==='mac'){if(!macVal(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã này không phải MAC: '+txt;beep(false);return true}M_.value=txt}
   else{
-   if(macLike(txt)){if(M_.value){if(nMac(txt)!==nMac(M_.value)){$('lvMsg').className='msg';$('lvMsg').textContent='Đã có MAC, giờ quét tem seri'}return true}M_.value=noPfx(txt).trim()}
-   else if(!S_.value){if(nMac(txt)&&nMac(txt)===nMac(M_.value))return true;S_.value=nSer(txt)}
-   else if(!M_.value&&nSer(txt)!==S_.value){if(!nMac(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã thứ hai không phải MAC: '+txt;beep(false);return true}M_.value=txt}
+   if(macLike(txt)){if(M_.value){if(macVal(txt)!==macVal(M_.value)){$('lvMsg').className='msg';$('lvMsg').textContent='Đã có MAC, giờ quét tem seri'}return true}M_.value=noPfx(txt).trim()}
+   else if(!S_.value){if(macVal(txt)&&macVal(txt)===macVal(M_.value))return true;S_.value=nSer(txt)}
+   else if(!M_.value&&nSer(txt)!==S_.value){if(!macVal(txt)){$('lvMsg').className='msg bad';$('lvMsg').textContent='Mã thứ hai không phải MAC: '+txt;beep(false);return true}M_.value=txt}
    else return true;
   }
   const done=(m==='mac'||S_.value)&&(m==='serial'||M_.value);
