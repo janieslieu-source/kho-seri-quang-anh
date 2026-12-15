@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kho Quang Anh</title>
 <meta name="claude:search" content="Ứng dụng quản lý kho thiết bị điện tử theo lô: tạo lô nhập với ngày và số lượng, quét số seri và địa chỉ MAC của từng máy bằng súng quét hoặc ảnh chụp tem, xuất bán và tra cứu máy theo seri hoặc MAC. Giao diện xanh cobalt và trắng kiểu bảng thông số kỹ thuật. Còn gọi là quản lý serial, quản lý IMEI, sổ bảo hành, inventory theo lô.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1240e0">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kho Seri">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -111,7 +119,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div class="wrap">
   <div class="top">
    <div><h1>Kho Quang Anh</h1><div class="sub" id="status">Đang tải dữ liệu…</div></div>
-   <button class="pri" id="bNewLot">+ Tạo lô nhập</button>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bInstall" hidden>⬇ Cài app</button><button class="pri" id="bNewLot">+ Tạo lô nhập</button></div>
   </div>
  </div>
  <div class="wrap"><div class="kp">
@@ -205,6 +213,11 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div class="foot"><button type="button" class="del" id="oDel" hidden>Xoá lô</button><button type="button" class="gh" data-close>Huỷ</button><button class="pri">Lưu lô</button></div>
 </form></dialog>
 
+<dialog id="dIns"><form method="dialog">
+ <h3>Cài app lên máy</h3>
+ <div id="insBody"></div>
+ <div class="foot"><button class="pri">Đã hiểu</button></div>
+</form></dialog>
 <dialog id="dText"><form method="dialog">
  <h3 id="dtT"></h3><pre id="dtB"></pre>
  <div class="foot"><button type="button" class="gh" data-close>Đóng</button><button type="button" class="pri" id="dtC">Sao chép</button></div>
@@ -568,6 +581,27 @@ let tT,undoF=null;
 function toast(m,u){$('tMsg').textContent=m;undoF=u||null;$('tUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>{$('toast').hidden=true;undoF=null},u?7000:3000)}
 $('tUndo').onclick=async()=>{const f=undoF;undoF=null;$('toast').hidden=true;if(f)try{await f();toast('Đã hoàn tác')}catch(e){fail(e)}};
 $('xDate').value=today();
+
+/* ---------- install as app ---------- */
+{
+ const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const top=window.self===window.top&&(location.protocol==='https:'||location.hostname==='localhost');
+ let dp=null;
+ if(top&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if(top&&!standalone){
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('bInstall').hidden=false});
+  if(ios)$('bInstall').hidden=false;
+ }
+ addEventListener('appinstalled',()=>{$('bInstall').hidden=true;toast('Đã cài app. Mở bằng biểu tượng “Kho Seri” ngoài màn hình chính.')});
+ $('bInstall').onclick=async()=>{
+  if(dp){dp.prompt();const r=await dp.userChoice.catch(()=>null);if(r&&r.outcome==='accepted')$('bInstall').hidden=true;dp=null;return}
+  $('insBody').innerHTML=ios
+   ?'<p><b>iPhone / iPad (mở bằng Safari):</b></p><ol><li>Bấm nút <b>Chia sẻ</b> (ô vuông có mũi tên lên) ở dưới màn hình.</li><li>Kéo xuống, chọn <b>Thêm vào MH chính</b> (Add to Home Screen).</li><li>Bấm <b>Thêm</b>.</li></ol>'
+   :'<p><b>Android / máy tính (Chrome):</b></p><ol><li>Bấm nút <b>⋮</b> góc trên bên phải.</li><li>Chọn <b>Cài đặt ứng dụng</b> / <b>Thêm vào màn hình chính</b> (Install app).</li><li>Bấm <b>Cài đặt</b>.</li></ol>';
+  $('dIns').showModal();
+ };
+}
 
 /* ---------- boot ---------- */
 function goLocal(){if(local||db)return;local=true;try{L=JSON.parse(localStorage.getItem(LS))||L}catch(e){}lots=L.lots.slice();$('status').textContent='Dữ liệu lưu trên máy này';$('bk').hidden=false;renderLots()}
