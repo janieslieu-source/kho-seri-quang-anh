@@ -253,7 +253,9 @@ const nSer=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
 const hex=v=>String(v||'').toUpperCase().replace(/[^0-9A-F]/g,'');
 const looksMac=v=>/^([0-9A-F]{2}[:\-]){5}[0-9A-F]{2}$/i.test(v.trim())||/^[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}$/i.test(v.trim());
 const noPfx=v=>String(v||'').replace(/^\s*MAC\s*(ADDRESS)?\s*[:：]?\s*/i,'');
-const nMac=v=>{const h=hex(noPfx(v));return h.length===12?h.match(/../g).join(':'):''};
+// MAC 12 ký tự: giữ đúng như in trên tem (bỏ dấu : - . nếu có), VD 1810002380AB
+const nMac=v=>{const c=noPfx(v).toUpperCase().replace(/[\s:\-.]/g,'');return /^[0-9A-F]{12}$/.test(c)?c:''};
+const akey=v=>String(v||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
 // seri công ty: 525 + 5 số (tem vàng)
 const serialLike=v=>/^525\d{5}$/.test(String(v||'').trim());
 // MAC: có dấu phân cách, hoặc 12 ký tự 0-9/A-F có ít nhất 1 chữ (VD 1810002380AB), hoặc có chữ MAC: phía trước
@@ -265,6 +267,7 @@ const learned=(h,f)=>{if(!cur||!units.length)return false;const sh=shp(h);return
 const macLike=v=>{const t=String(v||'').trim(),h=noPfx(t).replace(/\s+/g,'');if(serialLike(h))return false;
  if(looksMac(h)||(/^[0-9A-F]{12}$/i.test(h)&&(/[A-F]/i.test(h)||/^\s*MAC/i.test(t))))return true;
  if(/^YL[0-9A-Z]{8,}$/i.test(h))return true; // mã MAC tivi WOOLPAD
+ if(/^(900|1845)[0-9A-Z]{6,}$/i.test(h))return true; // mã MAC màn hình Tomko (VD 9009173A0921)
  return learned(h,'mac')&&!learned(h,'serial')};
 const serLike=v=>{const h=String(v||'').trim();return serialLike(h)||(learned(h,'serial')&&!learned(h,'mac'))};
 const seg=v=>v.replace(/[^A-Za-z0-9_\-.~:@+]/g,'-').slice(0,180);
@@ -286,10 +289,10 @@ const S={
  async delUnit(id){if(local){L.units=L.units.filter(x=>x.id!==id);lsSave();localUnits()}else await db.collection('units').doc(id).delete()},
  async find(raw){
   const s=nSer(raw),m=macVal(raw),out=new Map();
-  if(local){for(const u of L.units)if((s&&u.serial===s)||(m&&u.mac===m))out.set(u.id,u);return[...out.values()]}
+  if(local){for(const u of L.units)if((s&&u.serial===s)||(m&&akey(u.mac)===akey(m)))out.set(u.id,u);return[...out.values()]}
   const add=snap=>{for(const d of snap.docs)out.set(d.id,unitOf(d))};
   if(s){const d=await db.collection('units').doc('S_'+seg(s)).get();if(d.exists)out.set(d.id,unitOf(d));add(await db.collection('units').where('serial','==',s).limit(5).get())}
-  if(m)add(await db.collection('units').where('mac','==',m).limit(5).get());
+  if(m){const f=[...new Set([m,nMac(m)?nMac(m).match(/../g).join(':'):m])];add(await db.collection('units').where('mac','in',f).limit(5).get())}
   return[...out.values()];
  },
  async lotUnits(id){if(local)return L.units.filter(u=>u.lotId===id);return (await db.collection('units').where('lotId','==',id).limit(1000).get()).docs.map(unitOf)}
@@ -329,6 +332,7 @@ function renderLots(){
 /* ---------- render: lot detail ---------- */
 function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;
+ $('sSer').value='';$('sMac').value='';$('sMsg').textContent='';$('uq').value='';
  tab('lot');units=[];renderLot();
  if(unsubU)unsubU();unsubU=null;
  if(local)localUnits();
@@ -384,7 +388,7 @@ async function saveScan(){
  try{
   const dup=new Map();
   if(ser)for(const u of await S.find(ser))if(u.serial===ser)dup.set(u.id,u);
-  if(mac)for(const u of await S.find(mac))if(u.mac===mac)dup.set(u.id,u);
+  if(mac)for(const u of await S.find(mac))if(akey(u.mac)===akey(mac))dup.set(u.id,u);
   if(dup.size){const u=[...dup.values()][0];flash('scanBox','sMsg','bad',`Trùng! ${u.serial===ser&&ser?'Seri '+ser:'MAC '+mac} đã có trong lô ${u.lotCode}.`);$(mode==='mac'?'sMac':'sSer').select();return}
   const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:ser,mac,status:'in',customer:'',soldDate:'',ts:Date.now()};u.id=keyOf(u);
   await S.putUnit(u);recount(cur.id);
@@ -541,17 +545,29 @@ async function loadDemo(){
   toast('Đã nạp 3 lô mẫu. Bấm vào một lô để quét thử.')}catch(e){fail(e)}
 }
 $('bDemo').onclick=loadDemo;
-async function toCanvas(file){const img=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
+// đọc mã vạch trong ảnh: cả ảnh, rồi cắt từng dải ngang phóng to (tem nhỏ trong ảnh dài), rồi xoay 90°
 async function decode(file){
- const c=await toCanvas(file),found=[];
- if('BarcodeDetector' in window){try{const r=await new BarcodeDetector().detect(c);for(const x of r)found.push(x.rawValue)}catch(e){}}
+ const img=await createImageBitmap(file),found=[];
+ const crop=(src,sx,sy,sw,sh,maxW)=>{const k=Math.min(maxW/sw,2.5);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));c.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);return c};
+ const full=crop(img,0,0,img.width,img.height,Math.min(1800,img.width));
+ if('BarcodeDetector' in window){try{const r=await new BarcodeDetector().detect(img);for(const x of r)found.push(x.rawValue)}catch(e){}}
  if(!found.length&&window.ZXing){
-  const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);
-  const rd=new ZXing.BrowserMultiFormatReader(h);
-  try{const r=await rd.decodeFromImageUrl(c.toDataURL('image/jpeg',.9));found.push(r.getText())}catch(e){}
-  if(!found.length){// try rotated 90° for vertical labels
-   const r2=document.createElement('canvas');r2.width=c.height;r2.height=c.width;const g=r2.getContext('2d');g.translate(r2.width,0);g.rotate(Math.PI/2);g.drawImage(c,0,0);
-   try{const r=await rd.decodeFromImageUrl(r2.toDataURL('image/jpeg',.9));found.push(r.getText())}catch(e){}}
+  const rd=new ZXing.MultiFormatReader(),h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);rd.setHints(h);
+  const tryC=c=>{for(const B of[ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){try{return rd.decode(new ZXing.BinaryBitmap(new B(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()}catch(e){}}return null};
+  const scanSrc=async src=>{
+   const t0=tryC(crop(src,0,0,src.width,src.height,Math.min(1600,src.width)));if(t0)found.push(t0);
+   const bh=Math.min(src.height,Math.round(src.width*.6)),step=Math.max(40,Math.round(bh/2));
+   if(bh<src.height)for(let y=0;y<src.height;y+=step){const hh=Math.min(bh,src.height-y);if(hh<40)break;
+    const t=tryC(crop(src,0,y,src.width,hh,1400));if(t)found.push(t);await new Promise(r=>setTimeout(r))}
+  };
+  // cách 1: đọc cả ảnh (cách cũ, tốt với ảnh chụp gần)
+  const br=new ZXing.BrowserMultiFormatReader(h);
+  try{const r=await br.decodeFromImageUrl(full.toDataURL('image/jpeg',.9));found.push(r.getText())}catch(e){}
+  // cách 2: cắt từng dải phóng to (tem nhỏ trong ảnh dài)
+  if(!found.length)await scanSrc(full);
+  if(!found.length){const r2=document.createElement('canvas');r2.width=full.height;r2.height=full.width;const g=r2.getContext('2d');g.translate(r2.width,0);g.rotate(Math.PI/2);g.drawImage(full,0,0);
+   try{const r=await br.decodeFromImageUrl(r2.toDataURL('image/jpeg',.9));found.push(r.getText())}catch(e){}
+   if(!found.length)await scanSrc(r2)}
  }
  return [...new Set(found.map(s=>s.trim()).filter(Boolean))];
 }
