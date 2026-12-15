@@ -150,8 +150,8 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <section id="vLot" hidden>
   <button class="back" id="bBack">← Tất cả lô</button>
   <div class="dh">
-   <div><div id="dType"></div><h2 id="dCode"></h2><div class="meta" id="dMeta"></div></div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button></div>
+   <div><div id="dType"></div><h2 id="dCode"></h2><div class="meta" id="dMeta"></div><div class="note" id="dExp"></div></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bXls">⬇ Xuất Excel</button><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button></div>
   </div>
   <div class="scan" id="scanBox">
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
@@ -160,7 +160,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
     <div class="fld" id="fS"><span>Số seri</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Địa chỉ MAC</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
    </div>
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu máy (Enter)</button><span class="msg" id="sMsg"></span></div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu máy (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="note">Súng quét: quét tem seri, con trỏ tự nhảy sang ô MAC, quét tiếp là tự lưu. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
@@ -218,6 +218,11 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div id="insBody"></div>
  <div class="foot"><button class="pri">Đã hiểu</button></div>
 </form></dialog>
+<dialog id="dNote"><form method="dialog">
+ <h3 id="nT">✅ Đã lưu file Excel</h3>
+ <div id="nB" style="display:grid;gap:4px"></div>
+ <div class="foot"><button type="button" class="gh" id="nAgain">Tải lại file</button><button class="pri">Đóng</button></div>
+</form></dialog>
 <dialog id="dText"><form method="dialog">
  <h3 id="dtT"></h3><pre id="dtB"></pre>
  <div class="foot"><button type="button" class="gh" data-close>Đóng</button><button type="button" class="pri" id="dtC">Sao chép</button></div>
@@ -226,6 +231,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 <div class="toast" id="toast" hidden><span id="tMsg"></span><button id="tUndo" hidden>Hoàn tác</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>
+<script src="exceljs.min.js" defer></script>
 <script>
 {
 const $=s=>document.getElementById(s);
@@ -267,7 +273,7 @@ const S={
  async lotUnits(id){if(local)return L.units.filter(u=>u.lotId===id);return (await db.collection('units').where('lotId','==',id).limit(1000).get()).docs.map(unitOf)}
 };
 const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),ts:+v.ts||0}};
-const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0}};
+const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[]}};
 const fail=e=>toast(e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
 
 /* counts kept on the lot doc, recomputed from the units themselves */
@@ -300,7 +306,7 @@ function renderLots(){
 
 /* ---------- render: lot detail ---------- */
 function openLot(id){
- cur=lots.find(o=>o.id===id);if(!cur)return;
+ cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;
  tab('lot');units=[];renderLot();
  if(unsubU)unsubU();unsubU=null;
  if(local)localUnits();
@@ -308,12 +314,15 @@ function openLot(id){
  setTimeout(()=>firstField().focus(),50);
 }
 function localUnits(){if(cur){units=L.units.filter(u=>u.lotId===cur.id);renderUnits()}}
+let sessNew=0;
 const firstField=()=>cur&&cur.mode==='mac'?$('sMac'):$('sSer');
 function renderLot(){
  if(!cur)return;
  $('dType').innerHTML=`<span class="ty ${tyCls(cur.type)}">${esc(cur.type)}</span>`;
  $('dCode').textContent=cur.code;
  $('dMeta').textContent=[cur.model,'Nhập '+fDate(cur.date),cur.qty+' máy',cur.sup,cur.note].filter(Boolean).join(' · ');
+ const ex=cur.exports||[],le=ex[ex.length-1];
+ $('dExp').textContent=le?`📄 Đã xuất Excel ${ex.length} lần · gần nhất ${fTime(le.at)} (${le.n} máy) · ${le.file}`:'📄 Chưa xuất file Excel cho lô này';
  $('fS').hidden=cur.mode==='mac';$('fM').hidden=cur.mode==='serial';
  renderUnits();
 }
@@ -353,6 +362,8 @@ async function saveScan(){
   await S.putUnit(u);recount(cur.id);
   const n=units.some(x=>x.id===u.id)?units.length:units.length+1;
   flash('scanBox','sMsg',n>cur.qty?'warn':'ok',`Đã lưu máy #${n}${n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':''}: ${[ser,mac].filter(Boolean).join(' · ')}`);
+  sessNew++;
+  if(n===cur.qty&&cur.qty>0)exportLot('full',cur,units.some(x=>x.id===u.id)?units:[...units,u]);
   $('sSer').value='';$('sMac').value='';firstField().focus();
  }catch(e){fail(e)}finally{busy=false}
 }
@@ -572,6 +583,7 @@ function tab(t){
  const top=t==='lot'?'lots':t;
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===top));
  $('vLots').hidden=t!=='lots';$('vLot').hidden=t!=='lot';$('vSell').hidden=t!=='sell';$('vFind').hidden=t!=='find';
+ if(t!=='lot'&&cur&&sessNew>0)exportLot('leave',cur,units.slice());
  if(t!=='lot'){cur=null;if(unsubU){unsubU();unsubU=null}}
  if(t==='sell')setTimeout(()=>$('xCode').focus(),30);if(t==='find')setTimeout(()=>$('fCode').focus(),30);
 }
@@ -581,6 +593,66 @@ let tT,undoF=null;
 function toast(m,u){$('tMsg').textContent=m;undoF=u||null;$('tUndo').hidden=!u;$('toast').hidden=false;clearTimeout(tT);tT=setTimeout(()=>{$('toast').hidden=true;undoF=null},u?7000:3000)}
 $('tUndo').onclick=async()=>{const f=undoF;undoF=null;$('toast').hidden=true;if(f)try{await f();toast('Đã hoàn tác')}catch(e){fail(e)}};
 $('xDate').value=today();
+
+/* ---------- excel per lot ---------- */
+const slug=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+const vnDate=s=>{const[y,m,d]=String(s||'').split('-');return d?`${d}-${m}-${y}`:''};
+const stamp=t=>{const d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+let lastFile=null;
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function lotBlob(lot,list,since,k){
+ const rows=list.slice().sort((a,b)=>a.ts-b.ts);
+ const isNew=u=>u.ts>since;
+ const nNew=rows.filter(isNew).length,sold=rows.filter(u=>u.status==='sold').length;
+ const info=[['Sản phẩm',lot.type],['Model',lot.model||'—'],['Ngày nhập',fDate(lot.date)],['Mã lô',lot.code],['Nhà cung cấp',lot.sup||'—'],['Số lượng lô',lot.qty],['Đã quét',rows.length],['Còn thiếu',Math.max(0,lot.qty-rows.length)],['Đã xuất bán',sold],['Mới nhập lần này',nNew],['Lần xuất file',k]];
+ const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày xuất'];
+ const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'']);
+ if(!window.ExcelJS){
+  const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const txt=[[`PHIẾU NHẬP KHO – ${lot.type} ${lot.model||''}`],...info,[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
+  return{blob:new Blob(['\ufeff'+txt],{type:'text/csv'}),ext:'csv',nNew};
+ }
+ const wb=new ExcelJS.Workbook();wb.creator='Kho Quang Anh';
+ const ws=wb.addWorksheet(slug(lot.code).slice(0,28)||'Lo');
+ ws.columns=[{width:6},{width:22},{width:22},{width:18},{width:15},{width:12},{width:26},{width:12}];
+ const BLUE='FF1240E0',thin={style:'thin',color:{argb:'FFB8C4EE'}},box={top:thin,left:thin,bottom:thin,right:thin};
+ ws.mergeCells('A1:H1');const t=ws.getCell('A1');t.value=`PHIẾU NHẬP KHO – ${String(lot.type).toUpperCase()}${lot.model?' '+lot.model:''}`;
+ t.font={bold:true,size:16,color:{argb:'FFFFFFFF'}};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};t.alignment={vertical:'middle',horizontal:'center'};ws.getRow(1).height=30;
+ ws.mergeCells('A2:H2');ws.getCell('A2').value=`Lô ${lot.code} · nhập ngày ${fDate(lot.date)} · xuất file lúc ${stamp(Date.now())}`;ws.getCell('A2').alignment={horizontal:'center'};ws.getCell('A2').font={italic:true,color:{argb:'FF5B6275'}};
+ let r=4;
+ for(const[a,b]of info){ws.mergeCells(`A${r}:B${r}`);ws.mergeCells(`C${r}:E${r}`);const la=ws.getCell('A'+r),va=ws.getCell('C'+r);la.value=a;va.value=b;la.font={bold:true};la.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEEF2FF'}};
+  if(a==='Sản phẩm'||a==='Ngày nhập'||a==='Mã lô')va.font={bold:true,size:12};if(a==='Mới nhập lần này'&&nNew)va.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};
+  for(const col of['A','B','C','D','E'])ws.getCell(col+r).border=box;r++}
+ r++;const hr=r;ws.getRow(r).values=head;ws.getRow(r).eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};c.alignment={horizontal:'center',vertical:'middle'};c.border=box});ws.getRow(r).height=22;
+ for(const d of data){r++;const row=ws.getRow(r);row.values=d;const nw=d[4]==='Mới (lần này)';
+  for(let i=1;i<=8;i++){const c=row.getCell(i);c.border=box;if(nw)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};if(i===2||i===3)c.font={name:'Consolas',bold:true}}
+  row.getCell(1).alignment={horizontal:'center'}}
+ r++;ws.mergeCells(`A${r}:C${r}`);ws.getCell('A'+r).value=`TỔNG: ${rows.length} máy / ${lot.qty} máy của lô · ${nNew} máy mới lần này`;ws.getCell('A'+r).font={bold:true};
+ ws.autoFilter={from:{row:hr,column:1},to:{row:Math.max(hr,r-1),column:8}};
+ ws.views=[{state:'frozen',ySplit:hr}];
+ ws.pageSetup={orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0};
+ const buf=await wb.xlsx.writeBuffer();
+ return{blob:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),ext:'xlsx',nNew};
+}
+async function exportLot(reason,lot,list){
+ if(!lot)return;
+ const k=(lot.exports||[]).length+1,since=lot.lastExport||0;
+ try{
+  const{blob,ext,nNew}=await lotBlob(lot,list,since,k);
+  const name=['Nhap-kho',slug(lot.type),slug(lot.model),vnDate(lot.date),slug(lot.code),'lan'+k].filter(Boolean).join('_')+'.'+ext;
+  saveBlob(blob,name);lastFile={blob,name};
+  const now=Date.now(),upd={...lot,lastExport:now,exports:[...(lot.exports||[]),{at:now,n:list.length,new:nNew,file:name}].slice(-50)};
+  if(cur&&cur.id===lot.id)sessNew=0;
+  try{await S.putLot(upd)}catch(e){}
+  const why={full:`🎉 Đã nhập đủ lô (${list.length}/${lot.qty} máy)`,leave:`Đã lưu lần nhập này của lô`,manual:'Đã lưu file Excel của lô'}[reason]||'Đã lưu file Excel';
+  $('nT').textContent='✅ '+why;
+  $('nB').innerHTML=`<div>Sản phẩm: <b>${esc(lot.type)}${lot.model?' – '+esc(lot.model):''}</b></div><div>Ngày nhập: <b>${fDate(lot.date)}</b> · Mã lô: <b>${esc(lot.code)}</b></div><div>Trong file: <b>${list.length}</b> máy, trong đó <b>${nNew}</b> máy mới lần này${list.length<lot.qty?` · còn thiếu ${lot.qty-list.length} máy`:''}</div><div class="meta">File: ${esc(name)}<br>Đã lưu vào thư mục Tải xuống (Download) của máy.</div>`;
+  beep(true);if(!$('dNote').open)$('dNote').showModal();
+ }catch(e){toast('Không tạo được file Excel, thử lại bằng nút ⬇ Xuất Excel.')}
+}
+$('nAgain').onclick=()=>{if(lastFile)saveBlob(lastFile.blob,lastFile.name)};
+$('bXls').onclick=()=>exportLot('manual',cur,units.slice());
+$('bDone').onclick=()=>{if(!units.length)return toast('Lô này chưa có máy nào.');exportLot(sessNew?'leave':'manual',cur,units.slice())};
 
 /* ---------- install as app ---------- */
 {
