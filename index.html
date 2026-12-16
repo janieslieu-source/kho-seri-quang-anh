@@ -74,6 +74,7 @@ main{padding-bottom:60px}
 .cam svg{width:22px;height:22px}
 .msg{min-height:28px;font-weight:600}
 .fix{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}.fix button{border-color:var(--bad)}
+.nx{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:14px}.nx button{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:16px;border-color:var(--ok)}
 .miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
@@ -188,7 +189,8 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    </div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="fix" id="sFix" hidden></div>
-   <div class="note"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
+   <div class="nx" id="sNext" hidden></div>
+   <div class="note" id="sHint"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
@@ -248,8 +250,9 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 <dialog id="dLot"><form id="fLot">
  <h3 id="dlT">Tạo lô nhập</h3>
  <div class="two"><label>Mã lô<input id="oCode" required maxlength="40"></label><label>Ngày nhập<input id="oDate" type="date" required></label></div>
- <div class="two"><label>Sản phẩm<select id="oType"><option>Đầu karaoke</option><option>Màn hình Tomko</option><option>Tivi WOOLPAD</option><option>Khác</option></select></label><label>Model<input id="oModel" maxlength="60" placeholder="VD: 21.5 inch"></label></div>
+ <div class="two"><label>Sản phẩm<select id="oType"><option>Đầu karaoke</option><option>Màn hình Tomko</option><option>Tivi WOOLPAD</option><option>Bộ HDMI không dây 1-1</option><option>Khác</option></select></label><label>Model<input id="oModel" maxlength="60" placeholder="VD: 21.5 inch"></label></div>
  <div class="two"><label>Số lượng nhập<input id="oQty" type="number" min="0" step="1" inputmode="numeric" required></label><label>Cần quét<select id="oMode"><option value="both">Seri + MAC</option><option value="serial">Chỉ số seri</option><option value="mac">Chỉ MAC</option></select></label></div>
+ <label id="oTX" hidden>Tên sản phẩm khác<input id="oTypeX" maxlength="60" placeholder="VD: Micro không dây"></label>
  <label>Nhà cung cấp / hãng<input id="oSup" maxlength="80"></label>
  <label>Ghi chú<input id="oNote" maxlength="160"></label>
  <div class="foot"><button type="button" class="del" id="oDel" hidden>Xoá lô</button><button type="button" class="gh" data-close>Huỷ</button><button class="pri">Lưu lô</button></div>
@@ -286,7 +289,7 @@ const addM=(ymd,m)=>{const[y,mo,d]=String(ymd).split('-').map(Number);if(!y)retu
 const bhText=u=>{if(!u.bh)return'Không bảo hành';const left=Math.ceil((new Date(u.bhUntil+'T23:59:59')-new Date())/864e5);return `BH ${u.bh} tháng, đến ${fDate(u.bhUntil)}`+(left>=0?` (còn ${left} ngày)`:' (đã hết hạn)')};
 const sellInfo=()=>{const d=$('xDate').value||today(),bh=+$('xBh').value||0;return{customer:$('xCus').value.trim(),soldDate:d,bh,bhUntil:bh?addM(d,bh):''}};
 const fTime=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+d.getDate()+'/'+(d.getMonth()+1)};
-const nSer=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
+const nSer=v=>String(v||'').trim().toUpperCase().replace(/[–—−]/g,'-').replace(/\s*-\s*/g,'-').replace(/\s+/g,'');
 const hex=v=>String(v||'').toUpperCase().replace(/[^0-9A-F]/g,'');
 const looksMac=v=>/^([0-9A-F]{2}[:\-]){5}[0-9A-F]{2}$/i.test(v.trim())||/^[0-9A-F]{4}\.[0-9A-F]{4}\.[0-9A-F]{4}$/i.test(v.trim());
 const noPfx=v=>String(v||'').replace(/^\s*MAC\s*(ADDRESS)?\s*[:：]?\s*/i,'');
@@ -370,6 +373,8 @@ function renderLots(){
 /* ---------- render: lot detail ---------- */
 function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;pend=null;lastId='';hideFix();
+ $('fS').querySelector('span').textContent=cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';if(!$('sHint')._d)$('sHint')._d=$('sHint').innerHTML;$('sHint').innerHTML=cur.mode==='serial'?'<b>Quét tới đâu lưu tới đó:</b> quét hoặc gõ số seri rồi bấm Enter là máy được lưu ngay. Seri viết tay (VD 39139-140) thì gõ tay; sau máy đầu tiên, bấm nút số gợi ý để lưu máy tiếp theo.':$('sHint')._d;
+ $('sSer').placeholder=cur.mode==='serial'?'Quét hoặc gõ seri rồi bấm Enter':'Quét hoặc gõ seri';
  $('sSer').value='';$('sMac').value='';$('sMsg').textContent='';$('uq').value='';
  tab('lot');units=[];renderLot();
  if(unsubU)unsubU();unsubU=null;
@@ -390,7 +395,20 @@ function renderLot(){
  $('fS').hidden=cur.mode==='mac';$('fM').hidden=cur.mode==='serial';
  renderUnits();
 }
-function renderUnits(){
+function nextSer(v){
+ let m=/^(\d+)-(\d+)$/.exec(v);
+ if(m){const a=m[1],b=m[2];if(b.length>=a.length)return'';const A=+a,B=+(a.slice(0,a.length-b.length)+b);if(B<=A)return'';const span=B-A,n1=B+1,n2=n1+span;return String(n1).padStart(a.length,'0')+'-'+String(n2).padStart(a.length,'0').slice(-b.length)}
+ m=/^(.*?)(\d+)$/.exec(v);if(m){const d=m[2];return m[1]+String(+d+1).padStart(d.length,'0')}
+ return'';
+}
+function updNext(){
+ const e=$('sNext');if(!cur||cur.mode!=='serial'){e.hidden=true;return}
+ const last=units.slice().sort((a,b)=>b.ts-a.ts)[0],nx=last&&last.serial?nextSer(last.serial):'';
+ if(!nx||units.some(u=>u.serial===nx)){e.hidden=true;return}
+ e.innerHTML=`<span class="note">Máy tiếp theo?</span><button class="gh" data-nx="${esc(nx)}">➕ ${esc(nx)}</button><span class="note">bấm để lưu luôn</span>`;e.hidden=false;
+}
+$('sNext').addEventListener('click',e=>{const b=e.target.closest('[data-nx]');if(b)scanIn(b.dataset.nx,'sSer')});
+function renderUnits(){updNext();
  if(!cur)return;
  const n=units.length;$('pN').textContent=n;$('pOf').textContent=`/ ${cur.qty} máy${n>cur.qty?' (vượt số lượng nhập)':n===cur.qty&&n?' · đủ lô':''}`;
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';
@@ -446,7 +464,7 @@ async function scanIn(raw,from){
   const d=await dupOf(ser,mac,attach?pend.id:'');
   if(d){
    if(d.id===lastId){$('sMsg').className='msg';$('sMsg').textContent='Máy này vừa lưu xong rồi – quét tem của máy tiếp theo.';showFields();return}
-   flash('scanBox','sMsg','bad',`Trùng! ${ser?'Seri '+ser:'MAC '+mac} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode}${d.serial||d.mac?' (máy '+(d.serial||'—')+' / '+(d.mac||'—')+')':''}${d.status==='sold'?' – máy này đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);
+   flash('scanBox','sMsg','bad',`Trùng! ${ser?'Seri '+ser:'MAC '+mac} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode}${d.serial&&d.mac?' (máy '+d.serial+' / '+d.mac+')':''}${d.status==='sold'?' – máy này đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);
    if(d.lotId!==cur.id&&d.status!=='sold')showFix(d);showFields();return}
   const before=units.filter(x=>!pend||x.id!==pend.id);
   if(attach){
@@ -729,12 +747,16 @@ function openLotForm(o){
  editLot=o||null;$('dlT').textContent=o?'Sửa lô '+o.code:'Tạo lô nhập';
  const d=today(),n=lots.filter(x=>x.date===d).length+1;
  $('oCode').value=o?o.code:`L${d.slice(2).replace(/-/g,'')}-${pad(n)}`;$('oDate').value=o?o.date:d;$('oType').value=o?.type||'Đầu karaoke';
+ const opts=[...$('oType').options].map(x=>x.value),ot=o?.type||'Đầu karaoke',known=opts.includes(ot);$('oType').value=known?ot:'Khác';$('oTypeX').value=known?'':ot;$('oTX').hidden=$('oType').value!=='Khác';
  $('oModel').value=o?.model||'';$('oQty').value=o?o.qty:'';$('oMode').value=o?.mode||'both';$('oSup').value=o?.sup||'';$('oNote').value=o?.note||'';
  $('oDel').hidden=!o;$('oDel').dataset.sure='';$('oDel').textContent='Xoá lô';$('dLot').showModal();
 }
+const TYPE_MODE={'Bộ HDMI không dây 1-1':'serial'};
+$('oType').addEventListener('change',()=>{const t=$('oType').value;$('oTX').hidden=t!=='Khác';if(t==='Khác')$('oTypeX').focus();
+ $('oMode').value=TYPE_MODE[t]||(t==='Khác'?$('oMode').value:'both')});
 $('fLot').addEventListener('submit',async e=>{
  e.preventDefault();
- const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim()};
+ const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value==='Khác'&&$('oTypeX').value.trim()?$('oTypeX').value.trim():$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim()};
  if(!o.code)return;
  $('dLot').close();
  try{await S.putLot(o);
