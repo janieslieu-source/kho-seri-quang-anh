@@ -144,6 +144,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 .lvs div{background:var(--pale);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
 .lvs small{display:block;font:500 12px Inter,sans-serif;color:var(--mute)}
 [hidden]{display:none!important}
+#dtB{white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
 <body>
@@ -175,7 +176,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <select id="lt"><option value="">Tất cả sản phẩm</option></select>
   </div>
   <div class="grid" id="lots"></div>
-  <div class="bar" id="bk" hidden><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><span class="note">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
+  <div class="bar" id="bk" hidden><button class="pri" id="bUp" hidden>⬆ Chuyển dữ liệu máy này lên kho chung</button><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><button class="gh" id="bAcc">☁ Đăng nhập kho chung</button><span class="note" id="bkN">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
  </section>
 
  <!-- LOT DETAIL -->
@@ -279,10 +280,21 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div class="foot"><button type="button" class="gh" data-close>Đóng</button><button type="button" class="pri" id="dtC">Sao chép</button></div>
 </form></dialog>
 
+<dialog id="dLogin"><form id="fLogin">
+ <h3>☁ Đăng nhập kho chung</h3>
+ <p class="note" style="margin:0 0 8px">Đăng nhập để mọi điện thoại dùng chung 1 kho: máy này quét thì máy kia thấy ngay, và báo trùng MAC/seri giữa các máy.</p>
+ <label>Email<input id="lgE" type="email" autocomplete="username" required></label>
+ <label>Mật khẩu<input id="lgP" type="password" autocomplete="current-password" required></label>
+ <div id="lgMsg" style="color:#c62828;font-weight:600;min-height:1.2em"></div>
+ <div class="foot"><button type="button" class="gh" id="lgLocal">Dùng riêng trên máy này</button><button class="pri" id="lgGo">Đăng nhập</button></div>
+</form></dialog>
 <div class="toast" id="toast" hidden><span id="tMsg"></span><button id="tUndo" hidden>Hoàn tác</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>
 <script src="exceljs.min.js" defer></script>
+<script src="fb/firebase-app-compat.js"></script>
+<script src="fb/firebase-auth-compat.js"></script>
+<script src="fb/firebase-firestore-compat.js"></script>
 <script>
 {
 const $=s=>document.getElementById(s);
@@ -328,11 +340,12 @@ let db=null,local=false,lots=[],cur=null,units=[],unsubU=null;
 const LS='khoQA.v1';let L={lots:[],units:[]};
 const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify(L))}catch(e){}};
 const keyOf=u=>u.serial?'S_'+seg(u.serial):'M_'+seg(u.mac.replace(/:/g,''));
+const W=p=>{p.catch(fail);return Promise.race([p,new Promise(r=>setTimeout(r,700))])};// kho chung: không chờ mạng, máy tự gửi khi có sóng
 const S={
- async putLot(o){if(local){const i=L.lots.findIndex(x=>x.id===o.id);i<0?L.lots.push(o):L.lots[i]=o;lsSave();lots=L.lots.slice();renderLots();if(cur&&cur.id===o.id){cur=o;renderLot()}}else{const{id,...b}=o;await db.collection('lots').doc(id).set(b)}},
+ async putLot(o){if(local){const i=L.lots.findIndex(x=>x.id===o.id);i<0?L.lots.push(o):L.lots[i]=o;lsSave();lots=L.lots.slice();renderLots();if(cur&&cur.id===o.id){cur=o;renderLot()}}else{const{id,...b}=o;await W(db.collection('lots').doc(id).set(b))}},
  async delLot(id){if(local){L.lots=L.lots.filter(x=>x.id!==id);L.units=L.units.filter(u=>u.lotId!==id);lsSave();lots=L.lots.slice();renderLots()}else{const s=await db.collection('units').where('lotId','==',id).limit(1000).get();for(const d of s.docs)await db.collection('units').doc(d.id).delete();await db.collection('lots').doc(id).delete()}},
- async putUnit(u){if(local){const i=L.units.findIndex(x=>x.id===u.id);i<0?L.units.push(u):L.units[i]=u;lsSave();localUnits()}else{const{id,...b}=u;await db.collection('units').doc(id).set(b)}},
- async delUnit(id){if(local){L.units=L.units.filter(x=>x.id!==id);lsSave();localUnits()}else await db.collection('units').doc(id).delete()},
+ async putUnit(u){if(local){const i=L.units.findIndex(x=>x.id===u.id);i<0?L.units.push(u):L.units[i]=u;lsSave();localUnits()}else{const{id,...b}=u;await W(db.collection('units').doc(id).set(b))}},
+ async delUnit(id){if(local){L.units=L.units.filter(x=>x.id!==id);lsSave();localUnits()}else await W(db.collection('units').doc(id).delete())},
  async find(raw){
   const s=nSer(raw),m=macVal(raw),out=new Map();
   if(local){for(const u of L.units)if((s&&u.serial===s)||(m&&akey(u.mac)===akey(m)))out.set(u.id,u);return[...out.values()]}
@@ -346,7 +359,7 @@ const S={
 };
 const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),bh:+v.bh||0,bhUntil:String(v.bhUntil||''),hist:Array.isArray(v.hist)?v.hist:[],ts:+v.ts||0}};
 const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[]}};
-const fail=e=>toast(e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
+const fail=e=>toast(e&&e.code==='permission-denied'?'Chưa đăng nhập kho chung, không lưu được.':e&&e.code==='resource-exhausted'?'Kho chung đã dùng hết lượt hôm nay, thử lại sau.':e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
 
 /* counts kept on the lot doc, recomputed from the units themselves */
 const rcT={};
@@ -367,7 +380,7 @@ function renderLots(){
  const q=$('lq').value.trim().toLowerCase();
  const rows=lots.filter(o=>(!sel.value||o.type===sel.value)&&(!q||[o.code,o.model,o.sup,o.note,o.type].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.ts-a.ts);
  const G=$('lots');
- if(!lots.length){G.innerHTML='<div class="empty" style="grid-column:1/-1"><h2>Chưa có lô hàng nào</h2><p>Tạo lô nhập đầu tiên (ngày nhập, số lượng), rồi quét seri và MAC từng máy vào lô.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="pri" data-new>+ Tạo lô nhập</button><button class="gh" data-demo>Chạy thử với dữ liệu mẫu</button></div></div>';return}
+ if(!lots.length){G.innerHTML='<div class="empty" style="grid-column:1/-1"><h2>Chưa có lô hàng nào</h2><p>Tạo lô nhập đầu tiên (ngày nhập, số lượng), rồi quét seri và MAC từng máy vào lô.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="pri" data-new>+ Tạo lô nhập</button>'+(db?(!$('bUp').hidden?'<button class="pri" data-up>⬆ Chuyển dữ liệu điện thoại này lên</button>':''):'<button class="gh" data-demo>Chạy thử với dữ liệu mẫu</button>')+'</div></div>';return}
  if(!rows.length){G.innerHTML='<p class="note">Không có lô nào khớp.</p>';return}
  G.innerHTML=rows.map(o=>{const top=Math.max(o.qty,o.scanned,1);return `<button class="lot" data-lot="${esc(o.id)}">
   <div class="lh"><div><div class="lc">${esc(o.code)}</div><div class="meta">${esc(o.model||'—')} · nhập ${fDate(o.date)}</div></div><span class="ty ${tyCls(o.type)}">${esc(o.type)}</span></div>
@@ -774,10 +787,12 @@ $('bXlsAll').onclick=async()=>{
   toast('Đã lưu file '+name);
  }catch(e){toast('Không tạo được file Excel, thử lại nhé.')}
 };
-$('bBk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L)],{type:'application/json'}));a.download='kho-quang-anh-'+today()+'.json';document.body.appendChild(a);a.click();a.remove()};
+$('bBk').onclick=async()=>{let d=L;if(!local){try{d={lots:lots.slice(),units:await S.all()}}catch(e){toast('Chưa tải được dữ liệu, thử lại nhé.');return}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='kho-quang-anh-'+today()+'.json';document.body.appendChild(a);a.click();a.remove()};
 $('bRs').onclick=()=>{$('rsFile').value='';$('rsFile').click()};
 $('rsFile').addEventListener('change',async()=>{const f=$('rsFile').files[0];if(!f)return;
- try{const d=JSON.parse(await f.text());if(!Array.isArray(d.lots)||!Array.isArray(d.units))throw 0;
+ let d;try{d=JSON.parse(await f.text());if(!Array.isArray(d.lots)||!Array.isArray(d.units))throw 0}catch(e){toast('File sao lưu không hợp lệ');return}
+ if(!local){if(confirm(`Đưa ${d.lots.length} lô, ${d.units.length} máy trong file lên kho chung?\nMáy trùng MAC/seri sẽ không ghi đè, chỉ báo lại.`))migrate(d,'file');return}
+ try{
   const ml=new Map(L.lots.map(x=>[x.id,x])),mu=new Map(L.units.map(x=>[x.id,x]));d.lots.forEach(x=>x&&x.id&&ml.set(String(x.id),x));d.units.forEach(x=>x&&x.id&&mu.set(String(x.id),x));
   L={lots:[...ml.values()],units:[...mu.values()]};lsSave();lots=L.lots.slice();renderLots();toast(`Đã khôi phục ${d.lots.length} lô, ${d.units.length} máy`)}catch(e){toast('File sao lưu không hợp lệ')}});
 async function loadDemo(){
@@ -1046,18 +1061,75 @@ renderSlips();
 }
 
 /* ---------- boot ---------- */
-function goLocal(){if(local||db)return;local=true;try{L=JSON.parse(localStorage.getItem(LS))||L}catch(e){}lots=L.lots.slice();$('status').textContent='Dữ liệu lưu trên máy này';$('bk').hidden=false;renderLots()}
-renderLots();
-const wait=setTimeout(()=>{if(!db)goLocal();else $('status').textContent='Chưa kết nối được dữ liệu, đang thử lại…'},10000);
-(async()=>{
- let d=null;try{d=window.claude?.use?await window.claude.use('db'):null}catch(e){}
- if(!d){clearTimeout(wait);goLocal();return}
- if(local)return;db=d;
- db.collection('lots').onSnapshot(s=>{
-  lots=s.docs.map(lotOf);if(!s.metadata.fromCache){clearTimeout(wait);$('status').textContent='Đồng bộ mọi thiết bị · cập nhật trực tiếp'}
+// Cấu hình kho chung Firebase (mã công khai của web, không phải mật khẩu)
+const FBC={apiKey:"AIzaSyBPpDn-Btv_F3WZleJAK5ix9Vp61kJDnE4",authDomain:"kho-quang-anh.firebaseapp.com",projectId:"kho-quang-anh",storageBucket:"kho-quang-anh.firebasestorage.app",messagingSenderId:"682293890099",appId:"1:682293890099:web:9ca50d4545f4c505d16746"};
+const MODE='khoQA.mode',MIG='khoQA.migrated';
+const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},lsSet=(k,v)=>{try{v===''?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const localData=()=>{try{const d=JSON.parse(localStorage.getItem(LS));if(d&&Array.isArray(d.lots)&&Array.isArray(d.units))return d}catch(e){}return{lots:[],units:[]}};
+let auth=null,me=null;
+try{if(window.firebase&&firebase.initializeApp){firebase.initializeApp(FBC);auth=firebase.auth();if(window.__EMU)auth.useEmulator('http://127.0.0.1:9099',{disableWarnings:true})}}catch(e){auth=null}
+function bkBar(){
+ $('bk').hidden=false;$('bDemo').hidden=!local;
+ $('bAcc').textContent=local?'☁ Đăng nhập kho chung':'Đăng xuất ('+(me&&me.email||'')+')';
+ $('bkN').textContent=local?'Dữ liệu đang lưu riêng trên máy này. Nên tải file sao lưu thường xuyên.':'Đang dùng kho chung cho mọi điện thoại. Mất mạng vẫn quét được, có sóng máy tự gửi lên.';
+ const ld=local?null:localData(),n=ld?ld.units.length:0;
+ $('bUp').hidden=local||!n;if(n)$('bUp').textContent=`⬆ Chuyển ${n} máy (${ld.lots.length} lô) đang lưu trên điện thoại này lên kho chung`+(lsGet(MIG)?' · đã chuyển trước đó':'');
+}
+function goLocal(){if(local||db)return;local=true;L=localData();lots=L.lots.slice();$('status').textContent='Dữ liệu lưu riêng trên máy này';bkBar();renderLots()}
+function startCloud(u){
+ if(local||db)return;me=u;
+ const fs=firebase.firestore();
+ try{fs.settings({ignoreUndefinedProperties:true,merge:true});if(window.__EMU)fs.useEmulator('127.0.0.1',8080);else fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+ db=fs;$('status').textContent='Đang tải kho chung…';bkBar();
+ db.collection('lots').onSnapshot({includeMetadataChanges:true},s=>{
+  lots=s.docs.map(lotOf);
+  $('status').textContent=s.metadata.fromCache?'Kho chung · đang mất mạng, có sóng sẽ tự gửi':s.metadata.hasPendingWrites?'Kho chung · đang gửi lên…':'Kho chung mọi điện thoại · cập nhật trực tiếp';
   renderLots();if(cur){const n=lots.find(o=>o.id===cur.id);if(n){cur=n;renderLot()}}
- },()=>{clearTimeout(wait);$('status').textContent='Mất kết nối dữ liệu: thay đổi chưa được lưu'});
-})();
+ },e=>{$('status').textContent=e&&e.code==='permission-denied'?'Chưa đăng nhập kho chung':'Mất kết nối kho chung'});
+}
+async function migrate(d,src){
+ if(!db)return;if(!navigator.onLine){toast('Cần có mạng để chuyển dữ liệu lên kho chung.');return}
+ const btn=$('bUp');btn.disabled=true;toast('Đang chuyển dữ liệu lên kho chung…');
+ try{
+  const cl=new Set((await db.collection('lots').get()).docs.map(x=>x.id));
+  const cu=await S.all(),byId=new Map(),bySer=new Map(),byMac=new Map();
+  const idx=u=>{byId.set(u.id,u);if(u.serial)bySer.set(u.serial,u);if(u.mac)byMac.set(akey(u.mac),u)};cu.forEach(idx);
+  const lotName=id=>{const o=lots.find(x=>x.id===id)||d.lots.find(x=>x&&String(x.id)===id);return o?o.code:id};
+  let nl=0,nu=0,same=0;const conf=[],touched=new Set(),ops=[];
+  for(const o of d.lots){if(!o||!o.id)continue;const id=String(o.id);if(cl.has(id))continue;const{id:_,...b}=o;ops.push(['lots',id,b]);cl.add(id);nl++}
+  for(const u0 of d.units){if(!u0||!u0.id)continue;const u={...u0,id:String(u0.id),serial:String(u0.serial||''),mac:String(u0.mac||'')};
+   const hit=[byId.get(u.id),u.serial&&bySer.get(u.serial),u.mac&&byMac.get(akey(u.mac))].filter(Boolean);
+   if(hit.some(x=>x.serial===u.serial&&akey(x.mac)===akey(u.mac))){same++;continue}
+   if(hit.length){const x=hit[0];conf.push(`• ${u.serial||'—'} / ${u.mac||'—'} (lô ${lotName(u.lotId)} trên máy này)\n   trùng với ${x.serial||'—'} / ${x.mac||'—'} ở lô ${lotName(x.lotId)} trên kho chung`);continue}
+   const{id,...b}=u;ops.push(['units',id,b]);idx(u);touched.add(u.lotId);nu++}
+  for(let i=0;i<ops.length;i+=400){const bt=db.batch();for(const[c,id,b]of ops.slice(i,i+400))bt.set(db.collection(c).doc(id),b);await bt.commit()}
+  touched.forEach(recount);if(src!=='file')lsSet(MIG,String(Date.now()));bkBar();
+  $('dtT').textContent=conf.length?'⚠️ Đã chuyển, có máy bị trùng':'✅ Đã chuyển lên kho chung';
+  $('dtB').textContent=`Đã thêm ${nl} lô, ${nu} máy lên kho chung.\n${same?same+' máy đã có sẵn trên kho chung (bỏ qua).\n':''}${conf.length?`\n${conf.length} máy TRÙNG MAC/seri với máy khác, KHÔNG ghi đè – hãy kiểm tra lại:\n${conf.join('\n')}\n`:''}\nDữ liệu cũ vẫn giữ nguyên trên điện thoại này.`;
+  $('dText').showModal();
+ }catch(e){toast(e&&e.code==='permission-denied'?'Không có quyền ghi kho chung.':'Chuyển chưa xong (mất mạng?). Bấm lại để chuyển tiếp, máy đã chuyển sẽ không bị nhân đôi.')}
+ btn.disabled=false;
+}
+$('lots').addEventListener('click',e=>{if(e.target.closest('[data-up]'))$('bUp').click()});
+$('bUp').onclick=()=>{const d=localData();if(confirm(`Chuyển ${d.units.length} máy, ${d.lots.length} lô đang lưu trên điện thoại này lên kho chung?\nMáy trùng MAC/seri sẽ không ghi đè, chỉ báo lại. Dữ liệu trên máy vẫn giữ nguyên.`))migrate(d,'phone')};
+$('bAcc').onclick=async()=>{
+ if(local){if(!auth){toast('Cần có mạng để đăng nhập kho chung.');return}$('lgMsg').textContent='';$('dLogin').showModal();return}
+ if(!confirm('Đăng xuất khỏi kho chung trên điện thoại này?'))return;
+ try{await auth.signOut()}catch(e){}lsSet(MODE,'');location.reload();
+};
+$('fLogin').addEventListener('submit',async e=>{e.preventDefault();if(!auth)return;
+ $('lgMsg').textContent='Đang đăng nhập…';$('lgGo').disabled=true;
+ try{await auth.signInWithEmailAndPassword($('lgE').value.trim(),$('lgP').value);lsSet(MODE,'cloud');$('lgP').value='';$('dLogin').close();if(local)location.reload()}
+ catch(x){const c=x&&x.code||'';$('lgMsg').textContent=/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)?'Sai email hoặc mật khẩu.':/invalid-email/.test(c)?'Email chưa đúng.':/network/.test(c)?'Không có mạng, thử lại nhé.':/too-many/.test(c)?'Thử sai nhiều lần, đợi vài phút rồi thử lại.':/user-disabled/.test(c)?'Tài khoản đã bị khoá.':'Chưa đăng nhập được ('+c+').'}
+ $('lgGo').disabled=false});
+$('lgLocal').onclick=()=>{$('dLogin').close();if(!db){lsSet(MODE,'local');goLocal()}};
+$('dLogin').addEventListener('cancel',()=>{setTimeout(()=>{if(!db&&!local)goLocal()},0)});
+renderLots();
+if(!auth)goLocal();
+else{
+ const wait=setTimeout(()=>{if(!db&&!local&&!$('dLogin').open)goLocal()},8000);
+ auth.onAuthStateChanged(u=>{clearTimeout(wait);if(u){if(!local)startCloud(u)}else if(db)location.reload();else if(!local){if(lsGet(MODE)==='local')goLocal();else if(!$('dLogin').open)$('dLogin').showModal()}});
+}
 }
 </script>
 </body>
