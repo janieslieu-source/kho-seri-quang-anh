@@ -75,6 +75,7 @@ main{padding-bottom:60px}
 .msg{min-height:28px;font-weight:600}
 .fix{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}.fix button{border-color:var(--bad)}
 .nx{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:14px}.nx button{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:16px;border-color:var(--ok)}
+.lf{display:flex;justify-content:space-between;align-items:center;gap:8px}.ldel{font-size:13px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:99px;padding:4px 12px;background:var(--card)}
 .miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
@@ -367,7 +368,7 @@ function renderLots(){
   <div class="lh"><div><div class="lc">${esc(o.code)}</div><div class="meta">${esc(o.model||'—')} · nhập ${fDate(o.date)}</div></div><span class="ty ${tyCls(o.type)}">${esc(o.type)}</span></div>
   <div class="track"><i class="s" style="width:${o.sold/top*100}%"></i><i style="width:${(o.scanned-o.sold)/top*100}%"></i></div>
   <div class="nums"><span><b>${o.scanned}</b>/${o.qty} đã quét</span><span class="meta">${o.sold} đã xuất · ${o.scanned-o.sold} tồn</span></div>
-  ${o.sup?`<div class="meta">${esc(o.sup)}</div>`:''}</button>`}).join('');
+  <div class="lf">${o.sup?`<span class="meta">${esc(o.sup)}</span>`:'<span></span>'}<span class="ldel" role="button" tabindex="0" data-del="${esc(o.id)}">🗑 Xoá lô</span></div></button>`}).join('');
 }
 
 /* ---------- render: lot detail ---------- */
@@ -791,7 +792,14 @@ $('oDel').onclick=async()=>{
  $('dLot').close();try{await S.delLot(editLot.id);toast('Đã xoá lô '+editLot.code);tab('lots')}catch(e){fail(e)}
 };
 $('bNewLot').onclick=()=>openLotForm();$('bEditLot').onclick=()=>openLotForm(cur);
-$('lots').addEventListener('click',e=>{if(e.target.closest('[data-new]'))return openLotForm();if(e.target.closest('[data-demo]'))return loadDemo();const b=e.target.closest('[data-lot]');if(b)openLot(b.dataset.lot)});
+async function delLotQuick(id){
+ const o=lots.find(x=>x.id===id);if(!o)return;
+ let us=[];try{us=await S.lotUnits(id)}catch(e){}
+ const nSold=us.filter(u=>u.status==='sold').length;
+ if(!confirm(`Xoá lô ${o.code}${o.model?' ('+o.model+')':''}?\n\nSẽ xoá luôn ${us.length} máy đã quét trong lô này${nSold?`, trong đó có ${nSold} máy ĐÃ BÁN (mất lịch sử bảo hành)`:''}.`))return;
+ try{await S.delLot(id);toast('Đã xoá lô '+o.code,async()=>{await S.putLot(o);for(const u of us)await S.putUnit(u);recount(o.id)})}catch(e){fail(e)}
+}
+$('lots').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){e.preventDefault();e.stopPropagation();return delLotQuick(d.dataset.del)}if(e.target.closest('[data-new]'))return openLotForm();if(e.target.closest('[data-demo]'))return loadDemo();const b=e.target.closest('[data-lot]');if(b)openLot(b.dataset.lot)});
 $('lq').oninput=renderLots;$('lt').onchange=renderLots;
 
 /* ---------- csv / text ---------- */
