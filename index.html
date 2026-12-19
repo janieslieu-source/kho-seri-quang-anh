@@ -145,6 +145,8 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 .lvs small{display:block;font:500 12px Inter,sans-serif;color:var(--mute)}
 [hidden]{display:none!important}
 #dtB{white-space:pre-wrap;word-break:break-word}
+.ck{display:inline-flex;gap:6px;align-items:center;font-weight:700;white-space:nowrap}.ck input{width:22px;height:22px;accent-color:var(--pri,#1240e0);margin:0}.mv{align-items:center;flex-wrap:wrap}#mvTo{flex:1;min-width:160px}tr.selr{background:#eef2ff}
+@media(max-width:620px){#units td:first-child{padding-inline-start:0}}
 </style>
 </head>
 <body>
@@ -200,6 +202,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="note" id="sHint"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
+  <div class="bar mv" id="mvBar"><label class="ck"><input type="checkbox" id="ckAll"> Chọn tất cả</label><span id="mvN" class="note">Tick ô vuông ở máy cần chuyển</span><select id="mvTo"></select><button class="pri" id="bMove" disabled>🔁 Chuyển lô</button></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
   <p class="note" id="uNote"></p>
  </section>
@@ -391,7 +394,7 @@ function renderLots(){
 
 /* ---------- render: lot detail ---------- */
 function openLot(id){
- cur=lots.find(o=>o.id===id);if(!cur)return;sessNew=0;pend=null;lastId='';hideFix();
+ cur=lots.find(o=>o.id===id);if(!cur)return;sel.clear();sessNew=0;pend=null;lastId='';hideFix();
  $('fS').querySelector('span').textContent=cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';if(!$('sHint')._d)$('sHint')._d=$('sHint').innerHTML;$('sHint').innerHTML=cur.mode==='serial'?'<b>Quét tới đâu lưu tới đó:</b> quét hoặc gõ số seri rồi bấm Enter là máy được lưu ngay. Seri viết tay (VD 39139-140) thì gõ tay; sau máy đầu tiên, bấm nút số gợi ý để lưu máy tiếp theo.':$('sHint')._d;
  $('sSer').placeholder=cur.mode==='serial'?'Quét hoặc gõ seri rồi bấm Enter':'Quét hoặc gõ seri';
  $('sSer').value='';$('sMac').value='';$('sMsg').textContent='';$('uq').value='';
@@ -445,11 +448,34 @@ function renderUnits(){updNext();renderOrd();
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
- $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
+ $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"${sel.has(u.id)?' class="selr"':''}><td><label class="ck"><input type="checkbox" data-ck${sel.has(u.id)?' checked':''}> ${u.no}</label></td><td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
+ mvUpd(list);
 }
+/* chuyển lô: tick máy rồi chọn lô đến */
+const sel=new Set();let mvShown=[];
+function mvUpd(list){
+ if(list)mvShown=list;for(const id of[...sel])if(!units.some(u=>u.id===id))sel.delete(id);
+ const others=lots.filter(o=>cur&&o.id!==cur.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.ts-a.ts),v=$('mvTo').value;
+ $('mvTo').innerHTML='<option value="">Chọn lô cần chuyển đến…</option>'+others.map(o=>`<option value="${esc(o.id)}">${esc(o.code)} · ${esc(o.type)}${o.model?' '+esc(o.model):''} · ${fDate(o.date)} (${o.scanned}/${o.qty})</option>`).join('')+(others.length?'':'<option disabled>Chưa có lô khác – hãy tạo lô mới trước</option>');
+ if(others.some(o=>o.id===v))$('mvTo').value=v;
+ $('mvN').textContent=sel.size?`Đã chọn ${sel.size} máy`:'Tick ô vuông ở máy cần chuyển';
+ $('ckAll').checked=mvShown.length>0&&mvShown.every(u=>sel.has(u.id));
+ $('bMove').disabled=!sel.size||!$('mvTo').value;
+}
+$('units').addEventListener('change',e=>{const c=e.target.closest('[data-ck]');if(!c)return;const id=c.closest('tr').dataset.u;c.checked?sel.add(id):sel.delete(id);c.closest('tr').classList.toggle('selr',c.checked);mvUpd()});
+$('ckAll').addEventListener('change',()=>{const on=$('ckAll').checked;mvShown.forEach(u=>on?sel.add(u.id):sel.delete(u.id));renderUnits()});
+$('mvTo').addEventListener('change',()=>mvUpd());
+$('bMove').onclick=async()=>{
+ const to=lots.find(o=>o.id===$('mvTo').value),list=units.filter(u=>sel.has(u.id));if(!to||!list.length||!cur)return;
+ if(!confirm(`Chuyển ${list.length} máy từ lô ${cur.code} sang lô ${to.code} (${to.type}${to.model?' '+to.model:''}, nhập ${fDate(to.date)})?`))return;
+ const from=cur;$('bMove').disabled=true;let ok=0;
+ for(const u of list){try{await S.putUnit({...u,lotId:to.id,lotCode:to.code,type:to.type,model:to.model||'',hist:addH(u,{k:'chuyen',from:from.code,lot:to.code})});ok++;if(pend&&pend.id===u.id)pend=null;if(lastId===u.id)lastId=''}catch(e){fail(e)}}
+ sel.clear();recount(from.id);recount(to.id);
+ toast(`Đã chuyển ${ok} máy sang lô ${to.code}`);mvUpd();
+};
 
 /* ---------- scanning into a lot ---------- */
 let flashT;
