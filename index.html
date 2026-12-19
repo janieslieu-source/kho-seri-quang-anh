@@ -1123,7 +1123,7 @@ function bkBar(){
  $('bAcc').textContent=local?'☁ Đăng nhập kho chung':'Đăng xuất ('+(me&&me.email||'')+')';
  $('bkN').textContent=local?'Dữ liệu đang lưu riêng trên máy này. Nên tải file sao lưu thường xuyên.':'Đang dùng kho chung cho mọi điện thoại. Mất mạng vẫn quét được, có sóng máy tự gửi lên.';
  const ld=local?null:localData(),n=ld?ld.units.length+ld.lots.length:0;
- $('bUp').hidden=local||!n;if(n)$('bUp').textContent=`⬆ Chuyển ${n} máy (${ld.lots.length} lô) đang lưu trên điện thoại này lên kho chung`+(lsGet(MIG)?' · đã chuyển trước đó':'');
+ $('bUp').hidden=local||!n;if(n)$('bUp').textContent=`⬆ Chuyển ${ld.units.length} máy (${ld.lots.length} lô) đang lưu trên điện thoại này lên kho chung`+(lsGet(MIG)?' · đã chuyển trước đó':'');
 }
 function goLocal(){if(local||db)return;local=true;L=localData();lots=L.lots.slice();$('status').textContent='Dữ liệu lưu riêng trên máy này';bkBar();renderLots()}
 function startCloud(u){
