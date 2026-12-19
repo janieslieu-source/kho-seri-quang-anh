@@ -187,7 +187,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
    </div>
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bClr" style="color:var(--bad);border-color:var(--bad)">🗑 Xoá</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="fix" id="sFix" hidden></div>
    <div class="nx" id="sNext" hidden></div>
    <div class="note" id="sHint"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
@@ -452,7 +452,7 @@ const serOk=v=>{const h=nSer(v);if(!h||isBoard(h))return false;if(cur.type==='Đ
 const macOk=v=>{if(isBoard(v))return false;const h=noPfx(String(v||'')).replace(/[\s:.-]/g,'');return macLike(v)||/^[0-9A-F]{12}$/i.test(h)};
 function wantKind(){const m=cur.mode;if(m==='serial')return's';if(m==='mac')return'm';if(pend&&pend.serial&&!pend.mac)return'm';if(pend&&pend.mac&&!pend.serial)return's';return (live?.target||camTarget)==='sMac'?'m':'s'}
 async function scanIn(raw,from){
- if(busy||!cur)return;hideFix();raw=String(raw||'').trim();if(!raw){showFields();return}
+ if(busy||!cur)return;hideFix();clrReset();raw=String(raw||'').trim();if(!raw){showFields();return}
  const m=cur.mode;let kind;
  if(isBoard(raw)){if(from==='cam'){$('sMsg').className='msg';$('sMsg').textContent=`Đang chờ tem ${wantKind()==='m'?'MAC':'seri'} – bỏ qua mã bo mạch ${raw}`}else{flash('scanBox','sMsg','bad',`Mã ${raw} là mã bo mạch (tem trắng phía trên), không phải seri hay MAC – không lưu.`);showFields()}return}
  if(from==='cam'){const w=wantKind();if(!(w==='m'?macOk(raw):serOk(raw))){$('sMsg').className='msg';$('sMsg').textContent=`Đang chờ tem ${w==='m'?'MAC':'seri'} – bỏ qua mã ${raw}`;return}kind=w}
@@ -495,6 +495,20 @@ async function scanIn(raw,from){
 }
 const isEnd=e=>e.key==='Enter'||(e.key==='Tab'&&!e.shiftKey&&e.target.value.trim());
 for(const id of['sSer','sMac']){$(id).addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();scanIn($(id).value,id)});$(id).addEventListener('focus',()=>$(id).select())}
+const clrReset=()=>{const b=$('bClr');b.dataset.sure='';b.textContent='🗑 Xoá'};
+$('bClr').onclick=async()=>{
+ if(!cur||busy)return;hideFix();const b=$('bClr'),note=(c,t)=>{$('sMsg').className='msg '+c;$('sMsg').textContent=t};
+ const S_=$('sSer').value.trim(),M_=$('sMac').value.trim();
+ if(pend){const u=pend;pend=null;clrReset();busy=true;try{await S.delUnit(u.id);recount(cur.id);sessNew=Math.max(0,sessNew-1)}catch(e){fail(e)}finally{busy=false}
+  showFields();note('warn',`🗑 Đã xoá máy đang quét dở: ${u.serial?'seri '+u.serial:'MAC '+u.mac}. Quét lại từ đầu.`);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)});return}
+ if(S_||M_){clrReset();$('sSer').value='';$('sMac').value='';note('','Đã xoá chữ trong ô nhập.');firstField().focus();return}
+ const last=units.find(u=>u.id===lastId)||units.slice().sort((a,c)=>c.ts-a.ts)[0];
+ if(!last){note('','Chưa có máy nào để xoá.');return}
+ if(last.status==='sold'){note('bad',`Máy ${last.serial||last.mac} đã bán, không xoá ở đây được.`);return}
+ if(b.dataset.sure!==last.id){b.dataset.sure=last.id;b.textContent='Xoá máy '+(last.serial||last.mac)+'?';note('warn','Bấm lần nữa để xoá máy vừa lưu: '+[last.serial,last.mac].filter(Boolean).join(' / '));clearTimeout(b._t);b._t=setTimeout(clrReset,5000);return}
+ clrReset();busy=true;try{await S.delUnit(last.id);recount(cur.id)}catch(e){fail(e)}finally{busy=false}
+ if(lastId===last.id)lastId='';note('warn','🗑 Đã xoá máy '+[last.serial,last.mac].filter(Boolean).join(' / '));toast('Đã xoá máy '+(last.serial||last.mac),async()=>{await S.putUnit(last);recount(last.lotId)});firstField().focus();
+};
 $('bSave').onclick=async()=>{const S_=$('sSer').value.trim(),M_=$('sMac').value.trim();if(S_&&S_!==(pend?.serial||''))await scanIn(S_,'sSer');if(M_&&M_!==(pend?.mac||''))await scanIn(M_,'sMac');if(!S_&&!M_)showFields()};
 $('uq').oninput=renderUnits;$('us').onchange=renderUnits;
 
