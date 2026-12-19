@@ -77,6 +77,8 @@ main{padding-bottom:60px}
 .nx{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:14px}.nx button{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:16px;border-color:var(--ok)}
 .lf{display:flex;justify-content:space-between;align-items:center;gap:8px}.ldel{font-size:13px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:99px;padding:4px 12px;background:var(--card)}
 .mini.go{background:var(--co);color:#fff}.mini.go.on{background:var(--ok)}
+.ord{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}.ord button{font:600 13px Inter,sans-serif;padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:inherit;cursor:pointer}.ord button.on{background:var(--co);border-color:var(--co);color:#fff}
+.mfq{background:light-dark(#fff8e1,#3a2f0b);border-radius:10px;padding:8px 10px;font-size:14px}
 .miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
@@ -185,6 +187,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <div class="scan" id="scanBox">
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
    <div class="track"><i id="pBar"></i></div>
+   <div class="ord" id="sOrd" hidden><span class="note">Cách quét:</span><button type="button" data-ord="pair">Từng máy: seri + MAC</button><button type="button" data-ord="macfirst">Quét hết MAC trước → seri sau</button></div>
    <div class="fields">
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
@@ -403,14 +406,26 @@ function nextSer(v){
  m=/^(.*?)(\d+)$/.exec(v);if(m){const d=m[2];return m[1]+String(+d+1).padStart(d.length,'0')}
  return'';
 }
+const ordOf=()=>{try{return cur&&localStorage.getItem('khoQA.ord.'+cur.id)||'pair'}catch(e){return'pair'}};
+const isMF=()=>!!cur&&cur.mode==='both'&&ordOf()==='macfirst';
+const mfQueue=()=>units.filter(u=>u.mac&&!u.serial&&u.status!=='sold').sort((a,b)=>a.ts-b.ts);
+const unitNo=u=>units.filter(x=>x.ts<=u.ts).length;
+let mfFocus='sMac';
+function renderOrd(){const o=$('sOrd');o.hidden=!cur||cur.mode!=='both';const v=ordOf();o.querySelectorAll('[data-ord]').forEach(b=>b.classList.toggle('on',b.dataset.ord===v))}
+$('sOrd').addEventListener('click',e=>{const b=e.target.closest('[data-ord]');if(!b||!cur)return;try{localStorage.setItem('khoQA.ord.'+cur.id,b.dataset.ord)}catch(x){}
+ pend=null;lastId='';hideFix();renderUnits();mfFocus='sMac';showFields();
+ $('sMsg').className='msg';$('sMsg').textContent=b.dataset.ord==='macfirst'?'Lượt 1: quét tem MAC của tất cả máy. Xong thì quét seri – seri sẽ ghép lần lượt vào các máy theo thứ tự đã quét MAC.':'Quét từng máy: seri rồi MAC (hoặc MAC rồi seri).'});
 function updNext(){
- const e=$('sNext');if(!cur||cur.mode!=='serial'){e.hidden=true;return}
+ const e=$('sNext');
+ if(isMF()){const q=mfQueue();if(!q.length){e.hidden=true;return}
+  e.innerHTML=`<div class="mfq">📋 Seri quét tiếp sẽ ghép vào <b>máy #${unitNo(q[0])}</b> · MAC <b>${esc(q[0].mac)}</b> · còn <b>${q.length}</b> máy chưa có seri</div>`;e.hidden=false;return}
+ if(!cur||cur.mode!=='serial'){e.hidden=true;return}
  const last=units.slice().sort((a,b)=>b.ts-a.ts)[0],nx=last&&last.serial?nextSer(last.serial):'';
  if(!nx||units.some(u=>u.serial===nx)){e.hidden=true;return}
  e.innerHTML=`<span class="note">Máy tiếp theo?</span><button class="gh" data-nx="${esc(nx)}">➕ ${esc(nx)}</button><span class="note">bấm để lưu luôn</span>`;e.hidden=false;
 }
 $('sNext').addEventListener('click',e=>{const b=e.target.closest('[data-nx]');if(b)scanIn(b.dataset.nx,'sSer')});
-function renderUnits(){updNext();
+function renderUnits(){updNext();renderOrd();
  if(!cur)return;
  const n=units.length;$('pN').textContent=n;$('pOf').textContent=`/ ${cur.qty} máy${n>cur.qty?' (vượt số lượng nhập)':n===cur.qty&&n?' · đủ lô':''}`;
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';
@@ -428,7 +443,7 @@ function flash(box,msgEl,cls,txt){const b=$(box);b.classList.remove('okf','badf'
 let busy=false,pend=null,lastId='';
 // quét tới đâu lưu tới đó: mỗi mã quét được lưu ngay; mã thứ hai (seri hoặc MAC) ghép vào máy vừa lưu
 function showFields(){const S_=$('sSer'),M_=$('sMac');S_.value=pend?.serial||'';M_.value=pend?.mac||'';
- (pend&&cur.mode==='both'?(pend.serial?M_:S_):firstField()).focus()}
+ (pend&&cur.mode==='both'?(pend.serial?M_:S_):isMF()?$(mfFocus):firstField()).focus()}
 async function dupOf(ser,mac,self){const d=[];if(ser)for(const u of await S.find(ser))if(u.serial===ser&&u.id!==self)d.push(u);if(mac)for(const u of await S.find(mac))if(akey(u.mac)===akey(mac)&&u.id!==self)d.push(u);return d[0]||null}
 let fullSent='';
 function checkFull(list){if(!cur||cur.qty<=0||fullSent===cur.id)return;if(list.length<cur.qty)return;
@@ -467,6 +482,11 @@ async function scanIn(raw,from){
  if(kind==='s'&&!ser){flash('scanBox','sMsg','bad','Không đọc được số seri: '+raw);showFields();return}
  if(kind==='m'&&!mac){flash('scanBox','sMsg','bad','Mã MAC không hợp lệ (chỉ gồm chữ và số, ít nhất 4 ký tự): '+raw);showFields();return}
  if(pend&&((ser&&pend.serial===ser)||(mac&&pend.mac&&akey(pend.mac)===akey(mac)))){showFields();return}
+ const mf=isMF();
+ if(mf){mfFocus=kind==='m'?'sMac':'sSer';
+  if(kind==='m'&&!(pend&&pend.serial&&!pend.mac))pend=null;           // lượt MAC: mỗi MAC là 1 máy mới
+  if(kind==='s'&&!(pend&&pend.mac&&!pend.serial))pend=mfQueue()[0]||null; // lượt seri: ghép vào máy chờ seri lâu nhất
+ }
  busy=true;
  try{
   const attach=m==='both'&&pend&&(ser?!pend.serial:!pend.mac);
@@ -485,7 +505,8 @@ async function scanIn(raw,from){
    await S.putUnit(nu);recount(cur.id);
    const no=before.filter(x=>x.ts<=nu.ts&&x.id!==nu.id).length+1;
    pend=null;lastId=nu.id;
-   flash('scanBox','sMsg','ok',`✅ Đã lưu đủ máy #${no}: ${nu.serial} / ${nu.mac}${merged?' (đã gộp máy lẻ chỉ có '+(merged.mac&&!merged.serial?'MAC':'seri')+' vào)':''}`);
+   const left=mf?mfQueue().filter(x=>x.id!==nu.id&&x.id!==pend?.id).length:0;
+   flash('scanBox','sMsg','ok',`✅ Đã lưu đủ máy #${no}: ${nu.serial} / ${nu.mac}${mf?' · còn '+left+' máy chưa có seri':''}${merged?' (đã gộp máy lẻ chỉ có '+(merged.mac&&!merged.serial?'MAC':'seri')+' vào)':''}`);
    showFields();checkFull([...before.filter(x=>x.id!==nu.id),nu]);
   }else{
    const prev=pend;
@@ -493,7 +514,8 @@ async function scanIn(raw,from){
    await S.putUnit(u);recount(cur.id);sessNew++;
    const list=[...units.filter(x=>x.id!==u.id),u],n=before.filter(x=>x.id!==u.id).length+(prev?1:0)+1,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
    const warnPrev=prev?` (máy trước ${prev.serial||prev.mac} chưa có ${prev.serial?'MAC':'seri'})`:'';
-   if(m==='both'){pend=u;lastId='';flash('scanBox','sMsg',over||warnPrev?'warn':'ok',`💾 Đã lưu máy #${n}: ${ser?'seri '+ser:'MAC '+mac} – quét tiếp tem ${ser?'MAC':'seri'}${over}${warnPrev}`)}
+   if(m==='both'&&mf){pend=null;lastId=u.id;flash('scanBox','sMsg',over||ser?'warn':'ok',ser?`💾 Không còn máy nào chờ seri – đã lưu máy mới #${n} chỉ có seri ${ser}${over}`:`💾 Đã lưu MAC máy #${n}: ${mac} – quét tiếp MAC máy khác${over}`)}
+   else if(m==='both'){pend=u;lastId='';flash('scanBox','sMsg',over||warnPrev?'warn':'ok',`💾 Đã lưu máy #${n}: ${ser?'seri '+ser:'MAC '+mac} – quét tiếp tem ${ser?'MAC':'seri'}${over}${warnPrev}`)}
    else{pend=null;lastId=u.id;flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu máy #${n}: ${ser||mac}${over}`);checkFull(list)}
    showFields();
   }
@@ -662,7 +684,8 @@ function lvState(){
  if(t==='sSer'||t==='sMac'){
   const k=wantKind(),lab=k==='m'?'Số MAC (tem trắng)':(cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri');
   const done=units.filter(u=>!pend||u.id!==pend.id).length,no=done+1;
-  const info=pend?`máy #${no}: đã lưu ${pend.serial?'seri '+esc(pend.serial):'MAC '+esc(pend.mac)}`:`máy #${no} · đã quét ${done} / ${cur.qty}`;
+  const q=isMF()?mfQueue():[];
+  const info=pend?`máy #${no}: đã lưu ${pend.serial?'seri '+esc(pend.serial):'MAC '+esc(pend.mac)}`:isMF()?(k==='s'?(q.length?`ghép vào máy #${unitNo(q[0])} · MAC ${esc(q[0].mac)} · còn ${q.length} máy`:'không còn máy nào chờ seri'):`lượt MAC · đã quét ${units.length} / ${cur.qty} máy`):`máy #${no} · đã quét ${done} / ${cur.qty}`;
   h=`<div class="lr wait"><i>${k==='m'?'M':'S'}</i><small>Đang chờ quét <b style="font:inherit;font-weight:700">${lab}</b> · ${info}</small><b>Đưa đúng 1 tem ${k==='m'?'MAC':'seri'} vào khung…</b></div>`;
   $('lvS').classList.add('rows');
  }else if(t==='xCode'){$('lvS').classList.remove('rows');h=`<div><small>Khách</small>${esc($('xCus').value)||'—'}</div><div><small>Đã xuất phiên này</small>${sold.length}</div>`}
