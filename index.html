@@ -787,7 +787,12 @@ $('bXlsAll').onclick=async()=>{
   toast('Đã lưu file '+name);
  }catch(e){toast('Không tạo được file Excel, thử lại nhé.')}
 };
-$('bBk').onclick=async()=>{let d=L;if(!local){try{d={lots:lots.slice(),units:await S.all()}}catch(e){toast('Chưa tải được dữ liệu, thử lại nhé.');return}}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='kho-quang-anh-'+today()+'.json';document.body.appendChild(a);a.click();a.remove()};
+$('bBk').onclick=async()=>{let d=L;if(!local){try{d={lots:lots.slice(),units:await S.all()}}catch(e){toast('Chưa tải được dữ liệu, thử lại nhé.');return}}const txt=JSON.stringify(d),name='kho-quang-anh-'+today()+'.json';
+ // trình duyệt trong Zalo/Facebook không tải file được: thử chia sẻ file, rồi hiện chữ để sao chép
+ try{const f=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+ $('dtT').textContent=`Sao lưu ${d.lots.length} lô, ${d.units.length} máy`;$('dtB').textContent=txt;$('dText').showModal();
+ toast('Nếu không thấy file tải về: bấm Sao chép rồi dán vào tin nhắn Zalo gửi chính mình.')};
 $('bRs').onclick=()=>{$('rsFile').value='';$('rsFile').click()};
 $('rsFile').addEventListener('change',async()=>{const f=$('rsFile').files[0];if(!f)return;
  let d;try{d=JSON.parse(await f.text());if(!Array.isArray(d.lots)||!Array.isArray(d.units))throw 0}catch(e){toast('File sao lưu không hợp lệ');return}
