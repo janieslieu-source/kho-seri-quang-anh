@@ -79,6 +79,7 @@ main{padding-bottom:60px}
 .mini.go{background:var(--co);color:#fff}.mini.go.on{background:var(--ok)}
 .ord{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}.ord button{font:600 13px Inter,sans-serif;padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:inherit;cursor:pointer}.ord button.on{background:var(--co);border-color:var(--co);color:#fff}
 .mfq{background:light-dark(#fff8e1,#3a2f0b);border-radius:10px;padding:8px 10px;font-size:14px}
+.ldel.lxl{color:var(--coL);border-color:var(--coL)}
 .miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
@@ -174,7 +175,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <select id="lt"><option value="">Tất cả sản phẩm</option></select>
   </div>
   <div class="grid" id="lots"></div>
-  <div class="bar" id="bk" hidden><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><span class="note">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
+  <div class="bar" id="bk" hidden><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><span class="note">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
  </section>
 
  <!-- LOT DETAIL -->
@@ -372,7 +373,7 @@ function renderLots(){
   <div class="lh"><div><div class="lc">${esc(o.code)}</div><div class="meta">${esc(o.model||'—')} · nhập ${fDate(o.date)}</div></div><span class="ty ${tyCls(o.type)}">${esc(o.type)}</span></div>
   <div class="track"><i class="s" style="width:${o.sold/top*100}%"></i><i style="width:${(o.scanned-o.sold)/top*100}%"></i></div>
   <div class="nums"><span><b>${o.scanned}</b>/${o.qty} đã quét</span><span class="meta">${o.sold} đã xuất · ${o.scanned-o.sold} tồn</span></div>
-  <div class="lf">${o.sup?`<span class="meta">${esc(o.sup)}</span>`:'<span></span>'}<span class="ldel" role="button" tabindex="0" data-del="${esc(o.id)}">🗑 Xoá lô</span></div></button>`}).join('');
+  <div class="lf">${o.sup?`<span class="meta">${esc(o.sup)}</span>`:'<span></span>'}<span style="display:flex;gap:6px"><span class="ldel lxl" role="button" tabindex="0" data-xl="${esc(o.id)}">⬇ Excel</span><span class="ldel" role="button" tabindex="0" data-del="${esc(o.id)}">🗑 Xoá lô</span></span></div></button>`}).join('');
 }
 
 /* ---------- render: lot detail ---------- */
@@ -739,6 +740,40 @@ function stopLive(){if(!live)return;live.stop=true;try{live.stream.getTracks().f
 $('lvDone').onclick=stopLive;$('dLive').addEventListener('close',stopLive);
 
 /* ---------- backup / demo (local mode) ---------- */
+$('bXlsAll').onclick=async()=>{
+ if(!lots.length)return toast('Chưa có lô nào.');
+ if(!window.ExcelJS)return toast('Chưa tải xong bộ tạo Excel, thử lại sau vài giây.');
+ try{
+  const wb=new ExcelJS.Workbook();wb.creator='Kho Quang Anh';
+  const BLUE='FF1240E0',hdr=r=>r.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});
+  const sum=wb.addWorksheet('Tong hop');
+  sum.columns=[6,18,18,20,12,20,10,10,10,10,12,12].map(width=>({width}));
+  sum.mergeCells('A1:L1');const t=sum.getCell('A1');t.value='TỔNG HỢP KHO – QUANG ANH';t.font={bold:true,size:16,color:{argb:'FFFFFFFF'}};t.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};t.alignment={horizontal:'center'};sum.getRow(1).height=28;
+  sum.mergeCells('A2:L2');sum.getCell('A2').value='Xuất file lúc '+stamp(Date.now());sum.getCell('A2').alignment={horizontal:'center'};
+  sum.getRow(4).values=['STT','Mã lô','Sản phẩm','Model','Ngày nhập','Nhà cung cấp','SL lô','Đã quét','Đã xuất','Tồn kho','Thiếu seri','Thiếu MAC'];hdr(sum.getRow(4));
+  const used=new Set(['Tong hop']);let r=5,T=[0,0,0,0,0,0];
+  const sorted=lots.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.ts-b.ts);
+  for(const [i,o] of sorted.entries()){
+   const us=(await S.lotUnits(o.id)).sort((a,b)=>a.ts-b.ts),sold=us.filter(u=>u.status==='sold').length;
+   const noS=o.mode==='mac'?0:us.filter(u=>!u.serial).length,noM=o.mode==='serial'?0:us.filter(u=>!u.mac).length;
+   sum.getRow(r).values=[i+1,o.code,o.type,o.model||'',fDate(o.date),o.sup||'',o.qty,us.length,sold,us.length-sold,noS,noM];r++;
+   [o.qty,us.length,sold,us.length-sold,noS,noM].forEach((v,j)=>T[j]+=v);
+   let nm=slug(o.code).slice(0,28)||('Lo'+(i+1)),base=nm,c=2;while(used.has(nm))nm=(base.slice(0,25)+'-'+c++);used.add(nm);
+   const ws=wb.addWorksheet(nm);
+   ws.columns=[6,16,20,30,12,24,12,11,12,17].map(width=>({width}));
+   ws.mergeCells('A1:J1');const h=ws.getCell('A1');h.value=`LÔ ${o.code} – ${o.type}${o.model?' '+o.model:''}`;h.font={bold:true,size:14,color:{argb:'FFFFFFFF'}};h.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};h.alignment={horizontal:'center'};
+   ws.mergeCells('A2:J2');ws.getCell('A2').value=`Ngày nhập ${fDate(o.date)}${o.sup?' · NCC '+o.sup:''} · đã quét ${us.length}/${o.qty} máy · đã xuất ${sold}`;ws.getCell('A2').alignment={horizontal:'center'};
+   ws.getRow(4).values=['STT','Số seri','Số MAC','Seri / MAC (gộp)','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Thời gian quét'];hdr(ws.getRow(4));
+   us.forEach((u,j)=>{const row=ws.getRow(5+j);row.values=[j+1,u.serial||'',u.mac||'',(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer||'',u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.status==='sold'&&u.bh?fDate(u.bhUntil):'',stamp(u.ts)];
+    [2,3,4].forEach(k=>row.getCell(k).font={name:'Consolas',bold:true});if(u.status==='sold')row.getCell(5).font={color:{argb:'FF0F8A4B'},bold:true}});
+   ws.views=[{state:'frozen',ySplit:4}];if(us.length)ws.autoFilter={from:{row:4,column:1},to:{row:4+us.length,column:10}};
+  }
+  sum.getRow(r).values=['','TỔNG','','','','',...T];sum.getRow(r).font={bold:true};sum.views=[{state:'frozen',ySplit:4}];
+  const name='Kho-Quang-Anh_tat-ca-lo_'+vnDate(today())+'.xlsx';
+  saveBlob(new Blob([await wb.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name);
+  toast('Đã lưu file '+name);
+ }catch(e){toast('Không tạo được file Excel, thử lại nhé.')}
+};
 $('bBk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(L)],{type:'application/json'}));a.download='kho-quang-anh-'+today()+'.json';document.body.appendChild(a);a.click();a.remove()};
 $('bRs').onclick=()=>{$('rsFile').value='';$('rsFile').click()};
 $('rsFile').addEventListener('change',async()=>{const f=$('rsFile').files[0];if(!f)return;
@@ -835,7 +870,7 @@ async function delLotQuick(id){
  if(!confirm(`Xoá lô ${o.code}${o.model?' ('+o.model+')':''}?\n\nSẽ xoá luôn ${us.length} máy đã quét trong lô này${nSold?`, trong đó có ${nSold} máy ĐÃ BÁN (mất lịch sử bảo hành)`:''}.`))return;
  try{await S.delLot(id);toast('Đã xoá lô '+o.code,async()=>{await S.putLot(o);for(const u of us)await S.putUnit(u);recount(o.id)})}catch(e){fail(e)}
 }
-$('lots').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){e.preventDefault();e.stopPropagation();return delLotQuick(d.dataset.del)}if(e.target.closest('[data-new]'))return openLotForm();if(e.target.closest('[data-demo]'))return loadDemo();const b=e.target.closest('[data-lot]');if(b)openLot(b.dataset.lot)});
+$('lots').addEventListener('click',e=>{const x=e.target.closest('[data-xl]');if(x){e.preventDefault();e.stopPropagation();const o=lots.find(l=>l.id===x.dataset.xl);if(o)S.lotUnits(o.id).then(us=>exportLot('manual',o,us)).catch(fail);return}const d=e.target.closest('[data-del]');if(d){e.preventDefault();e.stopPropagation();return delLotQuick(d.dataset.del)}if(e.target.closest('[data-new]'))return openLotForm();if(e.target.closest('[data-demo]'))return loadDemo();const b=e.target.closest('[data-lot]');if(b)openLot(b.dataset.lot)});
 $('lq').oninput=renderLots;$('lt').onchange=renderLots;
 
 /* ---------- csv / text ---------- */
