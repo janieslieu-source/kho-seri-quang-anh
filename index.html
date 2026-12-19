@@ -76,6 +76,7 @@ main{padding-bottom:60px}
 .fix{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0}.fix button{border-color:var(--bad)}
 .nx{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:14px}.nx button{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:16px;border-color:var(--ok)}
 .lf{display:flex;justify-content:space-between;align-items:center;gap:8px}.ldel{font-size:13px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:99px;padding:4px 12px;background:var(--card)}
+.mini.go{background:var(--co);color:#fff}.mini.go.on{background:var(--ok)}
 .miss{font-family:inherit;font-weight:600;font-size:12px;color:var(--warn)}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
 .prog{display:flex;align-items:baseline;gap:8px}
 .prog .big{font-size:34px;font-weight:700;line-height:1}
@@ -417,7 +418,7 @@ function renderUnits(){updNext();
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
  $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"><td>${u.no}</td><td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
-  <td class="meta">${fTime(u.ts)}</td><td><button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
+  <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
 }
 
@@ -453,6 +454,7 @@ const serOk=v=>{const h=nSer(v);if(!h||isBoard(h))return false;if(cur.type==='Đ
 const macOk=v=>{if(isBoard(v))return false;const h=noPfx(String(v||'')).replace(/[\s:.-]/g,'');return macLike(v)||/^[0-9A-F]{12}$/i.test(h)};
 function wantKind(){const m=cur.mode;if(m==='serial')return's';if(m==='mac')return'm';if(pend&&pend.serial&&!pend.mac)return'm';if(pend&&pend.mac&&!pend.serial)return's';return (live?.target||camTarget)==='sMac'?'m':'s'}
 async function scanIn(raw,from){
+ let merged=null;
  if(busy||!cur)return;hideFix();clrReset();raw=String(raw||'').trim();if(!raw){showFields();return}
  const m=cur.mode;let kind;
  if(isBoard(raw)){if(from==='cam'){$('sMsg').className='msg';$('sMsg').textContent=`Đang chờ tem ${wantKind()==='m'?'MAC':'seri'} – bỏ qua mã bo mạch ${raw}`}else{flash('scanBox','sMsg','bad',`Mã ${raw} là mã bo mạch (tem trắng phía trên), không phải seri hay MAC – không lưu.`);showFields()}return}
@@ -468,7 +470,10 @@ async function scanIn(raw,from){
  busy=true;
  try{
   const attach=m==='both'&&pend&&(ser?!pend.serial:!pend.mac);
-  const d=await dupOf(ser,mac,attach?pend.id:'');
+  let d=await dupOf(ser,mac,attach?pend.id:'');
+  if(d&&attach&&d.lotId===cur.id&&d.status!=='sold'&&(ser?(d.serial===ser&&!d.mac):(!d.serial&&akey(d.mac)===akey(mac)))){
+   // phần còn lại của máy đang quét tiếp đã bị lưu thành một máy lẻ (chỉ có seri hoặc chỉ có MAC): gộp lại thành 1 máy
+   await S.delUnit(d.id);merged=d;d=null}
   if(d){
    if(d.id===lastId){$('sMsg').className='msg';$('sMsg').textContent='Máy này vừa lưu xong rồi – quét tem của máy tiếp theo.';showFields();return}
    flash('scanBox','sMsg','bad',`Trùng! ${ser?'Seri '+ser:'MAC '+mac} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode}${d.serial&&d.mac?' (máy '+d.serial+' / '+d.mac+')':''}${d.status==='sold'?' – máy này đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);
@@ -480,7 +485,7 @@ async function scanIn(raw,from){
    await S.putUnit(nu);recount(cur.id);
    const no=before.filter(x=>x.ts<=nu.ts&&x.id!==nu.id).length+1;
    pend=null;lastId=nu.id;
-   flash('scanBox','sMsg','ok',`✅ Đã lưu đủ máy #${no}: ${nu.serial} / ${nu.mac}`);
+   flash('scanBox','sMsg','ok',`✅ Đã lưu đủ máy #${no}: ${nu.serial} / ${nu.mac}${merged?' (đã gộp máy lẻ chỉ có '+(merged.mac&&!merged.serial?'MAC':'seri')+' vào)':''}`);
    showFields();checkFull([...before.filter(x=>x.id!==nu.id),nu]);
   }else{
    const prev=pend;
@@ -513,9 +518,17 @@ $('bClr').onclick=async()=>{
 $('bSave').onclick=async()=>{const S_=$('sSer').value.trim(),M_=$('sMac').value.trim();if(S_&&S_!==(pend?.serial||''))await scanIn(S_,'sSer');if(M_&&M_!==(pend?.mac||''))await scanIn(M_,'sMac');if(!S_&&!M_)showFields()};
 $('uq').oninput=renderUnits;$('us').onchange=renderUnits;
 
+function contUnit(u){
+ pend={...u};lastId='';hideFix();clrReset();
+ const no=units.slice().sort((a,b)=>a.ts-b.ts).findIndex(x=>x.id===u.id)+1;
+ showFields();renderUnits();
+ $('sMsg').className='msg ok';$('sMsg').textContent=`▶ Quét tiếp máy #${no} (${u.serial?'seri '+u.serial:'MAC '+u.mac}) – giờ quét tem ${u.serial?'MAC':'seri'}`;
+ $('scanBox').scrollIntoView({behavior:'smooth',block:'start'});
+}
 $('units').addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const u=units.find(x=>x.id===b.closest('tr').dataset.u);if(!u)return;const a=b.dataset.a;
  try{
+  if(a==='cont'){contUnit(u);return}
   if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Chắc chắn?';return}if(pend&&pend.id===u.id){pend=null;showFields()}await S.delUnit(u.id);recount(u.lotId);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='sell'){const c=$('xCus').value.trim();await S.putUnit(sellU(u));recount(u.lotId);toast('Đã xuất '+(u.serial||u.mac)+(c?'':' (chưa ghi khách, nhập ở tab Quét xuất hàng)'),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='unsell'){await S.putUnit({...u,status:'in',customer:'',soldDate:'',bh:0,bhUntil:'',hist:addH(u,{k:'tra',customer:u.customer||'',date:today()})});recount(u.lotId);toast('Đã nhập lại kho',async()=>{await S.putUnit(u);recount(u.lotId)})}
