@@ -123,7 +123,7 @@ pre{white-space:pre;overflow:auto;background:var(--pale);border-radius:10px;padd
 dialog.live{width:min(600px,calc(100vw - 16px))}
 .lv{position:relative;background:#000;aspect-ratio:4/3;max-height:38vh;width:100%;overflow:hidden;border-radius:18px 18px 0 0}
 .lv video{width:100%;height:100%;object-fit:cover;display:block}
-.aim{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0007}
+.aim{position:absolute;left:8%;right:8%;top:39%;bottom:39%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px #0007}
 .aim.hit{border-color:#4fd68f}
 .lvb{padding:14px 16px;display:grid;gap:8px}
 .lvs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;font:600 15px "Space Grotesk",monospace}
@@ -447,10 +447,16 @@ async function moveHere(d){
 }
 for(const id of['sFix','lvFix'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;const d=$(id)._d;if(!d)return;
  if(b.dataset.fix==='move')moveHere(d);else{hideFix();if(live)stopLive();openLot(d.lotId)}});
+const isBoard=v=>/^\d{2}[A-Z]{2}\d{2}[A-Z]{2}\d{2,}$/.test(String(v||'').toUpperCase().replace(/\s+/g,''));
+const serOk=v=>{const h=nSer(v);if(!h||isBoard(h))return false;if(cur.type==='Đầu karaoke')return /^\d{8}$/.test(h);return serLike(h)||!macOk(v)};
+const macOk=v=>{if(isBoard(v))return false;const h=noPfx(String(v||'')).replace(/[\s:.-]/g,'');return macLike(v)||/^[0-9A-F]{12}$/i.test(h)};
+function wantKind(){const m=cur.mode;if(m==='serial')return's';if(m==='mac')return'm';if(pend&&pend.serial&&!pend.mac)return'm';if(pend&&pend.mac&&!pend.serial)return's';return (live?.target||camTarget)==='sMac'?'m':'s'}
 async function scanIn(raw,from){
  if(busy||!cur)return;hideFix();raw=String(raw||'').trim();if(!raw){showFields();return}
  const m=cur.mode;let kind;
- if(m==='serial')kind='s';else if(m==='mac')kind='m';
+ if(isBoard(raw)){if(from==='cam'){$('sMsg').className='msg';$('sMsg').textContent=`Đang chờ tem ${wantKind()==='m'?'MAC':'seri'} – bỏ qua mã bo mạch ${raw}`}else{flash('scanBox','sMsg','bad',`Mã ${raw} là mã bo mạch (tem trắng phía trên), không phải seri hay MAC – không lưu.`);showFields()}return}
+ if(from==='cam'){const w=wantKind();if(!(w==='m'?macOk(raw):serOk(raw))){$('sMsg').className='msg';$('sMsg').textContent=`Đang chờ tem ${w==='m'?'MAC':'seri'} – bỏ qua mã ${raw}`;return}kind=w}
+ else if(m==='serial')kind='s';else if(m==='mac')kind='m';
  else if(macLike(raw))kind='m';else if(serLike(raw))kind='s';
  else if(from==='sMac')kind='m';else if(from==='sSer')kind='s';
  else kind=pend&&pend.serial&&!pend.mac?'m':'s';
@@ -625,13 +631,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-cam]
 let live=null,liveBusy=false;
 function lvState(){
  const t=live&&live.target;let h='';
- if(t==='sSer'||t==='sMac'){const m=cur.mode;
-  const S=$('sSer').value.trim(),M=$('sMac').value.trim(),wS=m!=='mac'&&!S,wM=!wS&&m!=='serial'&&!M;
-  const row=(n,lab,v,w)=>`<div class="lr ${v?'done':''} ${w?'wait':''}"><i>${v?'✓':n}</i><small>${lab}</small><b>${v?esc(v):(w?'đang chờ quét…':'—')}</b></div>`;
-  const last=units.slice().sort((a,b)=>b.ts-a.ts).slice(0,5);
-  h=(m!=='mac'?row(1,'Số seri (tem vàng)',S,wS):'')+(m!=='serial'?row(m==='mac'?1:2,'Số MAC (tem trắng)',M,wM):'')
-   +`<div class="lr sum"><i>=</i><small>Gộp SERI / MAC · đã quét ${units.length} / ${cur.qty} máy</small><b>${esc(S||'…')} / ${esc(M||'…')}</b></div>`
-   +(last.length?`<div class="hist">${last.map(u=>`<div><span>#${units.filter(x=>x.ts<=u.ts).length}</span> ${esc(u.serial||'—')} / ${esc(u.mac||'—')}</div>`).join('')}</div>`:'');
+ if(t==='sSer'||t==='sMac'){
+  const k=wantKind(),lab=k==='m'?'Số MAC (tem trắng)':(cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri');
+  const done=units.filter(u=>!pend||u.id!==pend.id).length,no=done+1;
+  const info=pend?`máy #${no}: đã lưu ${pend.serial?'seri '+esc(pend.serial):'MAC '+esc(pend.mac)}`:`máy #${no} · đã quét ${done} / ${cur.qty}`;
+  h=`<div class="lr wait"><i>${k==='m'?'M':'S'}</i><small>Đang chờ quét <b style="font:inherit;font-weight:700">${lab}</b> · ${info}</small><b>Đưa đúng 1 tem ${k==='m'?'MAC':'seri'} vào khung…</b></div>`;
   $('lvS').classList.add('rows');
  }else if(t==='xCode'){$('lvS').classList.remove('rows');h=`<div><small>Khách</small>${esc($('xCus').value)||'—'}</div><div><small>Đã xuất phiên này</small>${sold.length}</div>`}
  $('lvS').innerHTML=h;
@@ -651,7 +655,7 @@ async function openLive(target){
  const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
  const v=$('lvVideo');v.srcObject=stream;
  live={target,stream,stop:false,last:'',lastT:0};
- $('lvMsg').className='msg';$('lvMsg').textContent='Đưa tem mã vạch vào khung trắng';lvState();
+ $('lvMsg').className='msg';$('lvMsg').textContent='Đưa đúng 1 tem vào khung trắng';lvState();
  $('dLive').showModal();try{await v.play()}catch(e){}
  const track=stream.getVideoTracks()[0];let torch=false;
  try{$('lvTorch').hidden=!(track.getCapabilities&&track.getCapabilities().torch)}catch(e){$('lvTorch').hidden=true}
@@ -666,17 +670,20 @@ async function openLive(target){
  const loop=async()=>{
   if(L_.stop)return;
   try{if(v.readyState>=2&&v.videoWidth){
-   if(det){const r=await det.detect(v);for(const x of r)await onCode(x.rawValue)}
+   const A=aimRect(v);
+   if(det){const r=await det.detect(v);for(const x of r){const bb=x.boundingBox,cx=bb.x+bb.width/2,cy=bb.y+bb.height/2;if(cx>=A.x&&cx<=A.x+A.w&&cy>=A.y-A.h*.15&&cy<=A.y+A.h*1.15)await onCode(x.rawValue)}}
    else if(window.ZXing){
     if(!zr){zr=new ZXing.MultiFormatReader();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zr.setHints(h)}
-    const W=v.videoWidth,H=v.videoHeight,cw=W*.84,ch=H*.5,k=Math.min(1,1000/cw);
-    c.width=Math.round(cw*k);c.height=Math.round(ch*k);g.drawImage(v,W*.08,H*.25,cw,ch,0,0,c.width,c.height);
+    const y0=Math.max(0,A.y-A.h*.15),cw=A.w,ch=Math.min(v.videoHeight-y0,A.h*1.3),k=Math.min(1,1000/cw);
+    c.width=Math.round(cw*k);c.height=Math.round(ch*k);g.drawImage(v,A.x,y0,cw,ch,0,0,c.width,c.height);
     try{const r=zr.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c))));await onCode(r.getText())}catch(e){}
    }}}catch(e){}
   setTimeout(loop,det?120:60);
  };
  loop();
 }
+function aimRect(v){const a=$('lvAim').getBoundingClientRect(),r=v.getBoundingClientRect(),vw=v.videoWidth,vh=v.videoHeight,sc=Math.max(r.width/vw,r.height/vh)||1,ox=(r.width-vw*sc)/2,oy=(r.height-vh*sc)/2;
+ const x=Math.max(0,(a.left-r.left-ox)/sc),y=Math.max(0,(a.top-r.top-oy)/sc);return{x,y,w:Math.min(vw-x,a.width/sc),h:Math.min(vh-y,a.height/sc)}}
 function stopLive(){if(!live)return;live.stop=true;try{live.stream.getTracks().forEach(t=>t.stop())}catch(e){}$('lvVideo').srcObject=null;live=null;if($('dLive').open)$('dLive').close()}
 $('lvDone').onclick=stopLive;$('dLive').addEventListener('close',stopLive);
 
@@ -734,10 +741,10 @@ $('camFile').addEventListener('change',async()=>{
  if(!codes.length){if(box)flash(box[0],box[1],'bad','Không đọc được mã. Chụp gần, rõ nét, đủ sáng và thẳng tem.');else toast('Không đọc được mã trong ảnh');return}
  if(t==='sSer'||t==='sMac'){
   // ảnh có thể chứa cả seri và MAC: lưu từng mã, seri trước rồi MAC
-  const macs=codes.filter(macLike),others=codes.filter(c=>!macLike(c));
+  const macs=codes.filter(c=>!isBoard(c)&&macLike(c)),others=codes.filter(c=>!isBoard(c)&&!macLike(c)).sort((a,b)=>serOk(b)-serOk(a));
   const list=cur.mode==='serial'?[others[0]||codes[0]]:cur.mode==='mac'?[macs[0]||codes[0]]:[...others.slice(0,1),...macs.slice(0,1)];
   if(!list.length)list.push(codes[0]);
-  for(const c of list)await scanIn(c,list.length===1?t:'cam');
+  for(const c of list)await scanIn(c,list.length===1?t:'photo');
  }else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
 });
 
