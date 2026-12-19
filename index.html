@@ -187,7 +187,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <button class="back" id="bBack">← Tất cả lô</button>
   <div class="dh">
    <div><div id="dType"></div><h2 id="dCode"></h2><div class="meta" id="dMeta"></div><div class="note" id="dExp"></div></div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bXls">⬇ Xuất Excel</button><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button><button class="gh" id="bBhLot" hidden>🔗 Gửi lô này sang app bảo hành</button></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bXls">⬇ Xuất Excel</button><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button><button class="gh" id="bBhLot" hidden>🔗 Gửi lô này cho Kho Quang Anh Audio duyệt</button></div>
   </div>
   <div class="scan" id="scanBox">
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
@@ -451,7 +451,7 @@ function renderUnits(){updNext();renderOrd();
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
  $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"${sel.has(u.id)?' class="selr"':''}><td><label class="ck"><input type="checkbox" data-ck${sel.has(u.id)?' checked':''}> ${u.no}</label></td><td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>
-  <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
+  <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${ksTag(u)}${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
  mvUpd(list);
@@ -1163,8 +1163,8 @@ renderSlips();
 }
 
 /* ---------- nối app bảo hành Quang Anh Audio ----------
- Quét nhập: ghi máy (seri + MAC + lô) vào "hàng có seri trong kho" (stock) của app bảo hành.
- Quét xuất: ghi sổ bảo hành (warranties) + đánh dấu máy đã xuất bên kho app bảo hành.
+ Quét nhập / xuất / nhập lại / xoá → gửi YÊU CẦU (expenses kind "ksreq") sang app bảo hành.
+ Kho bên app bảo hành bấm Duyệt mới ghi vào kho (stock) và sổ bảo hành (warranties).
  Chỉ chạy khi app kho đang dùng kho chung (đã đăng nhập). Không ghi đè sổ bảo hành do app bảo hành tự ghi. */
 const BHC={apiKey:"AIzaSyDU5bu12-GTgmmnHNekWZKkIH9X5nBLQl8",authDomain:"bao-hanh-9ca36.firebaseapp.com",projectId:"bao-hanh-9ca36",storageBucket:"bao-hanh-9ca36.firebasestorage.app",messagingSenderId:"108981216120",appId:"1:108981216120:web:b85c4ad4409826a3641e8d"};
 const BH_BY='App Kho seri',bhKey=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,''),bhStId=sn=>'sn_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_'),bhRegId=sn=>'kq_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_');
@@ -1192,45 +1192,43 @@ function bhPFill(){
  const v=$('oBhP').value.trim();
  if(!v){const m=$('oModel').value.trim().toUpperCase(),t=($('oType').value||'').toUpperCase(),hit=m?bhProds.filter(p=>String(p.name).toUpperCase().includes(m)):[];
   $('oBhN').textContent=hit.length?'Gợi ý: '+hit.slice(0,3).map(p=>p.name).join(' · '):'Chọn tên sản phẩm giống hệt bên app bảo hành để máy nhập vào đúng chỗ.'}
- else $('oBhN').textContent=bhProds.some(p=>p.name===v)?'✅ Đúng tên sản phẩm bên app bảo hành':'⚠️ Tên này chưa có bên app bảo hành – máy vẫn ghi sổ bảo hành, nhưng KHÔNG nhập vào kho bên đó.';
+ else $('oBhN').textContent=bhProds.some(p=>p.name===v)?'✅ Đúng tên sản phẩm bên app bảo hành':'⚠️ Tên này chưa có bên app bảo hành – Kho bên đó sẽ phải chọn tên đúng khi duyệt.';
 }
 $('oBhP').addEventListener('input',()=>bhProds.length&&bhPFill());$('oModel').addEventListener('change',()=>bhProds.length&&bhPFill());
-// tìm bản ghi kho bên app bảo hành theo seri
-async function bhFindSt(f,sn){const d=await f.collection('stock').doc(bhStId(sn)).get();if(d.exists)return{ref:d.ref,v:d.data()};const q=await f.collection('stock').where('serial','==',sn).limit(1).get();return q.empty?null:{ref:q.docs[0].ref,v:q.docs[0].data()}}
+// gửi YÊU CẦU sang app bảo hành (Kho bên đó duyệt mới ghi vào kho / sổ bảo hành)
+const ksId=(t,sn)=>'ks_'+t+'_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_');
 async function bhSync(u,gone){
  if(!bhOn())return;const sn=u.serial||u.mac;if(!sn)return;
  const f=await bhInit();if(!f)return;
- const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||'',now=new Date().toISOString();
- if(prod&&!bhProds.length&&!gone)await bhProdsLoad();
- const pOk2=bhProds.find(p=>p.name===prod)||null;
- const st=await bhFindSt(f,sn);
- if(gone){ // máy bị xoá ở app kho: chỉ gỡ bản ghi do app kho tạo
-  if(st&&st.v.by===BH_BY&&st.v.status==='in')await st.ref.delete();
-  const r=await f.collection('warranties').doc(bhRegId(sn)).get();if(r.exists)await r.ref.delete();return}
- if(u.status==='sold'){
-  const mine=f.collection('warranties').doc(bhRegId(sn)),q=await f.collection('warranties').where('serial','==',sn).limit(5).get(),other=q.docs.find(d=>d.id!==mine.id);
-  const note=`Lô ${u.lotCode||''}${u.mac?' · MAC '+u.mac:''} · xuất từ app Kho seri`;
-  if(other){const v=other.data();if(u.mac&&!v.mac)await other.ref.set({mac:u.mac,updatedAt:now},{merge:true})}
-  else await mine.set({serial:sn,product:prod||[u.type,u.model].filter(Boolean).join(' '),customer:u.customer||'Khách lẻ',phone:'',purchaseDate:u.soldDate||today(),months:+u.bh||0,mac:u.mac||'',lot:u.lotCode||'',fileNote:note,orderCode:'',addedBy:BH_BY,addedNote:'Tự ghi khi quét xuất ở app Kho seri',src:'khoseri',updatedAt:now,createdAt:now},{merge:true});
-  if(st&&st.v.status==='in')await st.ref.set({status:'out',outAt:now,customer:u.customer||'Khách lẻ',outKind:'ban',orderCode:'Kho seri',updatedAt:now},{merge:true});
+ const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||[u.type,u.model].filter(Boolean).join(' '),now=new Date().toISOString(),C=f.collection('expenses');
+ const rd=async t=>{const d=await C.doc(ksId(t,sn)).get();return d.exists?d.data():null};
+ const base={kind:'ksreq',serial:sn,mac:u.mac||'',lot:u.lotCode||'',product:prod,status:'cho',at:now,date:today(),amount:0,by:BH_BY,src:'khoseri'};
+ const send=(t,extra)=>C.doc(ksId(t,sn)).set({...base,type:t,...(extra||{})});
+ const drop=async t=>{const v=await rd(t);if(v&&v.status==='cho')await C.doc(ksId(t,sn)).delete();return v};
+ const nh=await rd('nhap');
+ if(gone){await drop('xuat');await drop('tra');if(nh&&nh.status==='cho')await C.doc(ksId('nhap',sn)).delete();else if(nh&&nh.status==='ok')await send('xoa');return}
+ // nhập: chưa gửi, đang chờ (cập nhật MAC), hoặc đã duyệt nhưng MAC / lô đổi → gửi lại
+ if(u.serial&&(!nh||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho')))await send('nhap');
+ if(u.status==='sold'){await drop('tra');const xu=await rd('xuat');
+  if(!(xu&&xu.status==='ok'&&xu.customer===(u.customer||'Khách lẻ')&&xu.purchaseDate===u.soldDate))await send('xuat',{customer:u.customer||'Khách lẻ',purchaseDate:u.soldDate||today(),months:+u.bh||0});
   return}
- // trong kho
- const r=await f.collection('warranties').doc(bhRegId(sn)).get();if(r.exists)await r.ref.delete(); // nhập lại kho → bỏ sổ BH do app kho ghi
- if(st){const p={updatedAt:now};if(u.mac&&st.v.mac!==u.mac&&(!st.v.mac||st.v.by===BH_BY))p.mac=u.mac;if(u.lotCode&&!st.v.lot)p.lot=u.lotCode;
-  if(st.v.status!=='in'&&st.v.by===BH_BY&&st.v.outKind==='ban'){p.status='in';p.outAt=firebase.firestore.FieldValue.delete();p.customer=firebase.firestore.FieldValue.delete()}
-  if(Object.keys(p).length>1)await st.ref.set(p,{merge:true});return}
- if(!pOk2||!u.serial)return; // chưa chọn đúng sản phẩm bên app bảo hành → không nhập kho bên đó
- await f.collection('stock').doc(bhStId(sn)).set({serial:u.serial,product:pOk2.name,months:pOk2.months??12,code:pOk2.code||'',status:'in',importedAt:now,ref:'App Kho seri – lô '+(u.lotCode||''),by:BH_BY,lot:u.lotCode||'',mac:u.mac||'',src:'khoseri'});
+ const xu=await drop('xuat');if(xu&&xu.status==='ok'){const tr=await rd('tra');if(!tr||tr.status!=='cho')await send('tra')}
 }
+// trạng thái duyệt bên app bảo hành → hiện ở từng máy
+let ksMap=new Map(),ksUn=null;
+async function ksWatch(){if(ksUn||!bhOn())return;const f=await bhInit();if(!f)return;
+ ksUn=f.collection('expenses').where('kind','==','ksreq').onSnapshot(s=>{const m=new Map();s.docs.forEach(d=>{const v=d.data(),k=bhKey(v.serial);const o=m.get(k);if(!o||String(v.at||'')>String(o.at||''))m.set(k,v)});ksMap=m;if(cur)renderUnits()},()=>{})}
+const ksTag=u=>{if(!bhOn())return'';const v=ksMap.get(bhKey(u.serial||u.mac));if(!v)return'';const L={nhap:'nhập',xuat:'xuất',tra:'nhập lại',xoa:'xoá'}[v.type]||v.type;
+ return v.status==='cho'?`<div class="meta" style="color:#b45309">🔗 Chờ Kho Quang Anh Audio duyệt ${L}</div>`:v.status==='tu_choi'?`<div class="meta" style="color:#c62828">🔗 Kho QA Audio từ chối ${L}${v.note?': '+esc(v.note):''}</div>`:`<div class="meta" style="color:#0f8a4b">🔗 Kho QA Audio đã duyệt ${L}</div>`};
 let bhQ=Promise.resolve();const bhRun=(u,g)=>{if(!bhOn())return;bhQ=bhQ.then(()=>bhSync(u,g)).catch(e=>{console.warn('bh',e);toast('Chưa ghi được sang app bảo hành ('+(e&&e.code||'lỗi')+'), sẽ thử lại khi bấm "Gửi lô này".')})};
 {const pu=S.putUnit,du=S.delUnit;
  S.putUnit=async u=>{await pu(u);bhRun(u)};
  S.delUnit=async id=>{const u=units.find(x=>x.id===id)||(local?L.units.find(x=>x.id===id):null);await du(id);if(u)bhRun(u,true)};}
-$('bBhT').onclick=()=>{const off=lsGet('khoQA.bhLink')==='off';if(!off&&!confirm('Tắt nối app bảo hành trên điện thoại này? Quét nhập/xuất sẽ không ghi sang app bảo hành nữa.'))return;lsSet('khoQA.bhLink',off?'':'off');bkBar();if(cur)renderLot();toast(off?'Đã bật nối app bảo hành':'Đã tắt nối app bảo hành')};
+$('bBhT').onclick=()=>{const off=lsGet('khoQA.bhLink')==='off';if(!off&&!confirm('Tắt nối app bảo hành trên điện thoại này? Quét nhập/xuất sẽ không ghi sang app bảo hành nữa.'))return;lsSet('khoQA.bhLink',off?'':'off');bkBar();if(off)ksWatch();if(cur)renderLot();toast(off?'Đã bật nối app bảo hành':'Đã tắt nối app bảo hành')};
 $('bBhLot').onclick=async()=>{if(!cur||!bhOn())return;const o=cur;
- if(!o.bhProduct&&!confirm('Lô này chưa chọn tên sản phẩm bên app bảo hành, nên chỉ máy ĐÃ XUẤT được ghi sổ bảo hành (không nhập kho bên đó). Vẫn gửi?'))return;
+ if(!o.bhProduct&&!confirm('Lô này chưa chọn tên sản phẩm bên app bảo hành – Kho bên đó sẽ phải chọn tên khi duyệt. Vẫn gửi?'))return;
  const us=await S.lotUnits(o.id);$('bBhLot').disabled=true;toast(`Đang gửi ${us.length} máy sang app bảo hành…`);
- try{await bhProdsLoad();for(const u of us)await bhSync(u);toast(`✅ Đã gửi ${us.length} máy của lô ${o.code} sang app bảo hành`)}catch(e){toast('Chưa gửi xong ('+(e&&e.code||'lỗi')+'), bấm lại để gửi tiếp.')}
+ try{await bhProdsLoad();for(const u of us)await bhSync(u);toast(`✅ Đã gửi ${us.length} máy của lô ${o.code} – chờ Kho Quang Anh Audio duyệt`)}catch(e){toast('Chưa gửi xong ('+(e&&e.code||'lỗi')+'), bấm lại để gửi tiếp.')}
  $('bBhLot').disabled=false};
 
 /* ---------- boot ---------- */
@@ -1254,7 +1252,7 @@ function startCloud(u){
  if(local||db)return;me=u;
  const fs=firebase.firestore();
  try{fs.settings({ignoreUndefinedProperties:true,merge:true});if(window.__EMU)fs.useEmulator('127.0.0.1',8080);else fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
- db=fs;$('status').textContent='Đang tải kho chung…';bkBar();
+ db=fs;$('status').textContent='Đang tải kho chung…';bkBar();setTimeout(ksWatch,1500);
  db.collection('lots').onSnapshot({includeMetadataChanges:true},s=>{
   lots=s.docs.map(lotOf);
   $('status').textContent=s.metadata.fromCache?'Kho chung · đang mất mạng, có sóng sẽ tự gửi':s.metadata.hasPendingWrites?'Kho chung · đang gửi lên…':'Kho chung mọi điện thoại · cập nhật trực tiếp';
