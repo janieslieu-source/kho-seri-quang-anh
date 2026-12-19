@@ -187,7 +187,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <div class="scan" id="scanBox">
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
    <div class="track"><i id="pBar"></i></div>
-   <div class="ord" id="sOrd" hidden><span class="note">Cách quét:</span><button type="button" data-ord="pair">Từng máy: seri + MAC</button><button type="button" data-ord="macfirst">Quét hết MAC trước → seri sau</button></div>
+   <div class="ord" id="sOrd" hidden><span class="note">Cách quét:</span><button type="button" data-ord="pair">Từng máy: seri + MAC</button><button type="button" data-ord="macfirst">Linh hoạt: MAC trước, seri sau hoặc xen kẽ</button></div>
    <div class="fields">
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
@@ -320,7 +320,7 @@ const tyCls=t=>t==='Đầu karaoke'?'k':t==='Tivi WOOLPAD'?'t':'';
 
 /* ---------- beep ---------- */
 let ac=null;
-function beep(ok){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1320:220;o.type=ok?'sine':'square';g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.09:.35))}catch(e){}}
+function beep(ok){if(!ok)try{navigator.vibrate&&navigator.vibrate([250,80,250])}catch(e){}try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1320:220;o.type=ok?'sine':'square';g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.09:.35))}catch(e){}}
 
 /* ---------- store ---------- */
 let db=null,local=false,lots=[],cur=null,units=[],unsubU=null;
@@ -406,7 +406,7 @@ function nextSer(v){
  m=/^(.*?)(\d+)$/.exec(v);if(m){const d=m[2];return m[1]+String(+d+1).padStart(d.length,'0')}
  return'';
 }
-const ordOf=()=>{try{return cur&&localStorage.getItem('khoQA.ord.'+cur.id)||'pair'}catch(e){return'pair'}};
+const ordOf=()=>{try{return cur&&localStorage.getItem('khoQA.ord.'+cur.id)||'macfirst'}catch(e){return'pair'}};
 const isMF=()=>!!cur&&cur.mode==='both'&&ordOf()==='macfirst';
 const mfQueue=()=>units.filter(u=>u.mac&&!u.serial&&u.status!=='sold').sort((a,b)=>a.ts-b.ts);
 const unitNo=u=>units.filter(x=>x.ts<=u.ts).length;
@@ -414,7 +414,7 @@ let mfFocus='sMac';
 function renderOrd(){const o=$('sOrd');o.hidden=!cur||cur.mode!=='both';const v=ordOf();o.querySelectorAll('[data-ord]').forEach(b=>b.classList.toggle('on',b.dataset.ord===v))}
 $('sOrd').addEventListener('click',e=>{const b=e.target.closest('[data-ord]');if(!b||!cur)return;try{localStorage.setItem('khoQA.ord.'+cur.id,b.dataset.ord)}catch(x){}
  pend=null;lastId='';hideFix();renderUnits();mfFocus='sMac';showFields();
- $('sMsg').className='msg';$('sMsg').textContent=b.dataset.ord==='macfirst'?'Lượt 1: quét tem MAC của tất cả máy. Xong thì quét seri – seri sẽ ghép lần lượt vào các máy theo thứ tự đã quét MAC.':'Quét từng máy: seri rồi MAC (hoặc MAC rồi seri).'});
+ $('sMsg').className='msg';$('sMsg').textContent=b.dataset.ord==='macfirst'?'Linh hoạt: quét hết MAC rồi quét seri sau, hoặc quét xen kẽ từng máy. Seri sẽ ghép lần lượt vào máy chưa có seri theo thứ tự đã quét MAC. MAC trùng sẽ báo ngay.':'Quét từng máy: seri rồi MAC (hoặc MAC rồi seri).'});
 function updNext(){
  const e=$('sNext');
  if(isMF()){const q=mfQueue();if(!q.length){e.hidden=true;return}
@@ -514,7 +514,7 @@ async function scanIn(raw,from){
    await S.putUnit(u);recount(cur.id);sessNew++;
    const list=[...units.filter(x=>x.id!==u.id),u],n=before.filter(x=>x.id!==u.id).length+(prev?1:0)+1,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
    const warnPrev=prev?` (máy trước ${prev.serial||prev.mac} chưa có ${prev.serial?'MAC':'seri'})`:'';
-   if(m==='both'&&mf){pend=null;lastId=u.id;flash('scanBox','sMsg',over||ser?'warn':'ok',ser?`💾 Không còn máy nào chờ seri – đã lưu máy mới #${n} chỉ có seri ${ser}${over}`:`💾 Đã lưu MAC máy #${n}: ${mac} – quét tiếp MAC máy khác${over}`)}
+   if(m==='both'&&mf){pend=ser?u:null;lastId=ser?'':u.id;flash('scanBox','sMsg',over?'warn':'ok',ser?`💾 Đã lưu máy #${n}: seri ${ser} – quét tiếp MAC của máy này${over}`:`💾 Đã lưu MAC máy #${n}: ${mac} – quét tiếp MAC máy khác${over}`)}
    else if(m==='both'){pend=u;lastId='';flash('scanBox','sMsg',over||warnPrev?'warn':'ok',`💾 Đã lưu máy #${n}: ${ser?'seri '+ser:'MAC '+mac} – quét tiếp tem ${ser?'MAC':'seri'}${over}${warnPrev}`)}
    else{pend=null;lastId=u.id;flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu máy #${n}: ${ser||mac}${over}`);checkFull(list)}
    showFields();
