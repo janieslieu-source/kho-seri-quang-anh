@@ -176,7 +176,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <select id="lt"><option value="">Tất cả sản phẩm</option></select>
   </div>
   <div class="grid" id="lots"></div>
-  <div class="bar" id="bk" hidden><button class="pri" id="bUp" hidden>⬆ Chuyển dữ liệu máy này lên kho chung</button><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><button class="gh" id="bAcc">☁ Đăng nhập kho chung</button><span class="note" id="bkN">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
+  <div class="bar" id="bk" hidden><button class="pri" id="bUp" hidden>⬆ Chuyển dữ liệu máy này lên kho chung</button><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bXlIn">📥 Nhập máy từ file Excel</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><button class="gh" id="bAcc">☁ Đăng nhập kho chung</button><span class="note" id="bkN">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
  </section>
 
  <!-- LOT DETAIL -->
@@ -251,7 +251,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <div class="foot"><button type="button" class="gh" id="lvTorch" hidden>Bật đèn</button><button type="button" class="pri" id="lvDone">Xong</button></div>
  </div>
 </dialog>
-<input type="file" id="rsFile" accept=".json,application/json" hidden>
+<input type="file" id="rsFile" accept=".json,application/json" hidden><input type="file" id="xlFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
 
 <dialog id="dLot"><form id="fLot">
@@ -795,6 +795,51 @@ $('rsFile').addEventListener('change',async()=>{const f=$('rsFile').files[0];if(
  try{
   const ml=new Map(L.lots.map(x=>[x.id,x])),mu=new Map(L.units.map(x=>[x.id,x]));d.lots.forEach(x=>x&&x.id&&ml.set(String(x.id),x));d.units.forEach(x=>x&&x.id&&mu.set(String(x.id),x));
   L={lots:[...ml.values()],units:[...mu.values()]};lsSave();lots=L.lots.slice();renderLots();toast(`Đã khôi phục ${d.lots.length} lô, ${d.units.length} máy`)}catch(e){toast('File sao lưu không hợp lệ')}});
+/* nhập lại máy từ file Excel app đã xuất (phiếu nhập kho từng lô, hoặc file tất cả lô) */
+const dmy=v=>{const m=String(v||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?m[3]+'-'+pad(+m[2])+'-'+pad(+m[1]):''};
+function xlParse(wb){
+ const out=[];
+ wb.eachSheet(ws=>{
+  const T=(r,c)=>{try{return String(ws.getRow(r).getCell(c).text||'').trim()}catch(e){return''}};
+  let hr=0,cs=0,cm=0;
+  for(let r=1;r<=40&&!hr;r++)for(let c=1;c<=15;c++){const t=T(r,c).toLowerCase();if(t==='số seri')cs=c;if(t==='số mac'||t==='địa chỉ mac')cm=c;if(cs&&cm){hr=r;break}}
+  if(!hr)return;
+  const info={};for(let r=1;r<hr;r++){const a=T(r,1);if(a)info[a]=T(r,3)}
+  const a1=T(1,1),a2=T(2,1),m1=a1.match(/^LÔ\s+(.+?)\s+–\s+(.*)$/);
+  const lot={code:info['Mã lô']||(m1&&m1[1])||(a2.match(/Lô\s+(\S+)/)||[])[1]||'',type:info['Sản phẩm']||'',model:info['Model']&&info['Model']!=='—'?info['Model']:'',date:dmy(info['Ngày nhập']||a2),sup:info['Nhà cung cấp']&&info['Nhà cung cấp']!=='—'?info['Nhà cung cấp']:'',qty:+info['Số lượng lô']||0};
+  if(!lot.type&&m1){const t=m1[2];lot.type=['Đầu karaoke','Màn hình Tomko','Tivi WOOLPAD','Bộ HDMI không dây 1-1'].find(x=>t.toUpperCase().startsWith(x.toUpperCase()))||t}
+  const rows=[];
+  for(let r=hr+1;r<=hr+3000;r++){if(/^TỔNG/i.test(T(r,1))||/^TỔNG/i.test(T(r,2)))break;const sv=T(r,cs),mv=T(r,cm);if(!sv&&!mv){if(!T(r,1))break;continue}
+   const serial=sv&&sv!=='—'?nSer(sv):'',mac=mv&&mv!=='—'?macVal(mv):'';if(serial||mac)rows.push({serial,mac})}
+  if(rows.length)out.push({lot,rows});
+ });
+ return out;
+}
+$('bXlIn').onclick=()=>{$('xlFile').value='';$('xlFile').click()};
+$('xlFile').addEventListener('change',async()=>{const f=$('xlFile').files[0];if(!f)return;
+ if(!window.ExcelJS){toast('Chưa tải xong bộ đọc Excel, thử lại sau vài giây.');return}
+ let parts;try{const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());parts=xlParse(wb)}catch(e){toast('Không đọc được file Excel này.');return}
+ if(!parts.length){toast('File không có cột "Số seri" / "Số MAC" của app.');return}
+ const d={lots:[],units:[]},now=Date.now();let k=0,sum=[];
+ for(const{lot,rows}of parts){
+  let o=lots.find(x=>x.code&&x.code===lot.code)||d.lots.find(x=>x.code===lot.code);
+  if(!o){o={id:uid(),code:lot.code||('EXCEL-'+today()),type:lot.type||'Khác',model:lot.model,date:lot.date||today(),qty:Math.max(lot.qty,rows.length),mode:'both',sup:lot.sup,note:'Nhập lại từ file Excel',scanned:0,sold:0,ts:now};d.lots.push(o)}
+  sum.push(`${o.code}: ${rows.length} máy`);
+  for(const x of rows){const u={lotId:o.id,lotCode:o.code,type:o.type,model:o.model||'',serial:x.serial,mac:x.mac,status:'in',customer:'',soldDate:'',bh:0,bhUntil:'',ts:now+(k++),hist:[{k:'nhap',at:now,lot:o.code,lotDate:o.date,sup:o.sup||'',src:'excel'}]};u.id=keyOf(u);d.units.push(u)}
+ }
+ if(!confirm(`Trong file có:\n${sum.join('\n')}\n\nĐưa các máy này vào kho${local?' trên máy này':' chung'}?\nMáy đã có sẵn sẽ bỏ qua, máy trùng MAC/seri sẽ báo lại, không ghi đè.`))return;
+ if(!local){migrate(d,'file');return}
+ let nu=0,same=0;const conf=[];
+ for(const o of d.lots){L.lots.push(o)}
+ for(const u of d.units){const hit=L.units.filter(x=>(u.serial&&x.serial===u.serial)||(u.mac&&akey(x.mac)===akey(u.mac)));
+  if(hit.some(x=>x.serial===u.serial&&akey(x.mac)===akey(u.mac))){same++;continue}
+  if(hit.length){conf.push(`• ${u.serial||'—'} / ${u.mac||'—'} trùng với ${hit[0].serial||'—'} / ${hit[0].mac||'—'} (lô ${hit[0].lotCode})`);continue}
+  L.units.push(u);nu++}
+ const ids=new Set(d.units.map(u=>u.lotId));L.lots.forEach(o=>{if(ids.has(o.id)){o.scanned=L.units.filter(u=>u.lotId===o.id).length;o.sold=L.units.filter(u=>u.lotId===o.id&&u.status==='sold').length}});
+ lsSave();lots=L.lots.slice();renderLots();localUnits();
+ $('dtT').textContent=conf.length?'⚠️ Đã nhập, có máy bị trùng':'✅ Đã nhập máy từ file Excel';
+ $('dtB').textContent=`Đã thêm ${nu} máy.\n${same?same+' máy đã có sẵn (bỏ qua).\n':''}${conf.length?`\n${conf.length} máy trùng, không ghi đè:\n${conf.join('\n')}`:''}`;$('dText').showModal();
+});
 async function loadDemo(){
  const rnd=n=>Array.from({length:n},()=>'0123456789ABCDEF'[Math.random()*16|0]).join('');
  const mac=p=>(p+rnd(6)).match(/../g).join(':');
