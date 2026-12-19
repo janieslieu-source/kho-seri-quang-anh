@@ -179,7 +179,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <select id="lt"><option value="">Tất cả sản phẩm</option></select>
   </div>
   <div class="grid" id="lots"></div>
-  <div class="bar" id="bk" hidden><button class="pri" id="bUp" hidden>⬆ Chuyển dữ liệu máy này lên kho chung</button><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bXlIn">📥 Nhập máy từ file Excel</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><button class="gh" id="bAcc">☁ Đăng nhập kho chung</button><span class="note" id="bkN">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
+  <div class="bar" id="bk" hidden><button class="pri" id="bUp" hidden>⬆ Chuyển dữ liệu máy này lên kho chung</button><button class="gh" id="bXlsAll">⬇ Excel tất cả lô</button><button class="gh" id="bBk">Tải file sao lưu</button><button class="gh" id="bRs">Khôi phục từ file</button><button class="gh" id="bXlIn">📥 Nhập máy từ file Excel</button><button class="gh" id="bDemo">Nạp dữ liệu mẫu</button><button class="gh" id="bBhT" hidden></button><button class="gh" id="bAcc">☁ Đăng nhập kho chung</button><span class="note" id="bkN">Dữ liệu đang lưu trên máy này. Nên tải file sao lưu thường xuyên.</span></div>
  </section>
 
  <!-- LOT DETAIL -->
@@ -187,7 +187,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   <button class="back" id="bBack">← Tất cả lô</button>
   <div class="dh">
    <div><div id="dType"></div><h2 id="dCode"></h2><div class="meta" id="dMeta"></div><div class="note" id="dExp"></div></div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bXls">⬇ Xuất Excel</button><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="gh" id="bXls">⬇ Xuất Excel</button><button class="gh" id="bCsv">Sao chép CSV</button><button class="gh" id="bEditLot">Sửa lô</button><button class="gh" id="bBhLot" hidden>🔗 Gửi lô này sang app bảo hành</button></div>
   </div>
   <div class="scan" id="scanBox">
    <div class="prog"><span class="big" id="pN">0</span><span class="meta" id="pOf">/ 0 máy</span></div>
@@ -265,6 +265,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div class="two"><label>Số lượng nhập<input id="oQty" type="number" min="0" step="1" inputmode="numeric" required></label><label>Cần quét<select id="oMode"><option value="both">Seri + MAC</option><option value="serial">Chỉ số seri</option><option value="mac">Chỉ MAC</option></select></label></div>
  <label id="oTX" hidden>Tên sản phẩm khác<input id="oTypeX" maxlength="60" placeholder="VD: Micro không dây"></label>
  <label>Nhà cung cấp / hãng<input id="oSup" maxlength="80"></label>
+ <label>🔗 Tên sản phẩm bên app bảo hành Quang Anh Audio<input id="oBhP" list="bhPList" maxlength="120" placeholder="Chọn đúng tên sản phẩm trong app bảo hành"><datalist id="bhPList"></datalist><small class="note" id="oBhN"></small></label>
  <label>Ghi chú<input id="oNote" maxlength="160"></label>
  <div class="foot"><button type="button" class="del" id="oDel" hidden>Xoá lô</button><button type="button" class="gh" data-close>Huỷ</button><button class="pri">Lưu lô</button></div>
 </form></dialog>
@@ -362,7 +363,7 @@ const S={
  async lotUnits(id){if(local)return L.units.filter(u=>u.lotId===id);return (await db.collection('units').where('lotId','==',id).limit(1000).get()).docs.map(unitOf)}
 };
 const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),bh:+v.bh||0,bhUntil:String(v.bhUntil||''),hist:Array.isArray(v.hist)?v.hist:[],ts:+v.ts||0}};
-const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[]}};
+const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[],bhProduct:String(v.bhProduct||'')}};
 const fail=e=>toast(e&&e.code==='permission-denied'?'Chưa đăng nhập kho chung, không lưu được.':e&&e.code==='resource-exhausted'?'Kho chung đã dùng hết lượt hôm nay, thử lại sau.':e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
 
 /* counts kept on the lot doc, recomputed from the units themselves */
@@ -408,7 +409,7 @@ function openLot(id){
 function localUnits(){if(cur){units=L.units.filter(u=>u.lotId===cur.id);renderUnits()}}
 let sessNew=0;
 const firstField=()=>cur&&cur.mode==='mac'?$('sMac'):$('sSer');
-function renderLot(){
+function renderLot(){$('bBhLot').hidden=!bhOn();
  if(!cur)return;
  $('dType').innerHTML=`<span class="ty ${tyCls(cur.type)}">${esc(cur.type)}</span>`;
  $('dCode').textContent=cur.code;
@@ -952,7 +953,7 @@ function openLotForm(o){
  const d=today(),n=lots.filter(x=>x.date===d).length+1;
  $('oCode').value=o?o.code:`L${d.slice(2).replace(/-/g,'')}-${pad(n)}`;$('oDate').value=o?o.date:d;$('oType').value=o?.type||'Đầu karaoke';
  const opts=[...$('oType').options].map(x=>x.value),ot=o?.type||'Đầu karaoke',known=opts.includes(ot);$('oType').value=known?ot:'Khác';$('oTypeX').value=known?'':ot;$('oTX').hidden=$('oType').value!=='Khác';
- $('oModel').value=o?.model||'';$('oQty').value=o?o.qty:'';$('oMode').value=o?.mode||'both';$('oSup').value=o?.sup||'';$('oNote').value=o?.note||'';
+ $('oModel').value=o?.model||'';$('oQty').value=o?o.qty:'';$('oMode').value=o?.mode||'both';$('oSup').value=o?.sup||'';$('oNote').value=o?.note||'';$('oBhP').value=o?.bhProduct||'';bhProdsLoad();
  $('oDel').hidden=!o;$('oDel').dataset.sure='';$('oDel').textContent='Xoá lô';$('dLot').showModal();
 }
 const TYPE_MODE={'Bộ HDMI không dây 1-1':'serial'};
@@ -960,7 +961,7 @@ $('oType').addEventListener('change',()=>{const t=$('oType').value;$('oTX').hidd
  $('oMode').value=TYPE_MODE[t]||(t==='Khác'?$('oMode').value:'both')});
 $('fLot').addEventListener('submit',async e=>{
  e.preventDefault();
- const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value==='Khác'&&$('oTypeX').value.trim()?$('oTypeX').value.trim():$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim()};
+ const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value==='Khác'&&$('oTypeX').value.trim()?$('oTypeX').value.trim():$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim(),bhProduct:$('oBhP').value.trim()};
  if(!o.code)return;
  $('dLot').close();
  try{await S.putLot(o);
@@ -1161,6 +1162,77 @@ renderSlips();
  };
 }
 
+/* ---------- nối app bảo hành Quang Anh Audio ----------
+ Quét nhập: ghi máy (seri + MAC + lô) vào "hàng có seri trong kho" (stock) của app bảo hành.
+ Quét xuất: ghi sổ bảo hành (warranties) + đánh dấu máy đã xuất bên kho app bảo hành.
+ Chỉ chạy khi app kho đang dùng kho chung (đã đăng nhập). Không ghi đè sổ bảo hành do app bảo hành tự ghi. */
+const BHC={apiKey:"AIzaSyDU5bu12-GTgmmnHNekWZKkIH9X5nBLQl8",authDomain:"bao-hanh-9ca36.firebaseapp.com",projectId:"bao-hanh-9ca36",storageBucket:"bao-hanh-9ca36.firebasestorage.app",messagingSenderId:"108981216120",appId:"1:108981216120:web:b85c4ad4409826a3641e8d"};
+const BH_BY='App Kho seri',bhKey=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,''),bhStId=sn=>'sn_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_'),bhRegId=sn=>'kq_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_');
+let bh=null,bhP=null,bhProds=[],bhErr='';
+const bhOn=()=>!!db&&lsGet('khoQA.bhLink')!=='off';
+function bhInit(){
+ if(bhP)return bhP;
+ bhP=(async()=>{try{if(!window.firebase)throw new Error('no sdk');
+  const app=firebase.apps.find(a=>a.name==='bh')||firebase.initializeApp(BHC,'bh'),au=firebase.auth(app);
+  if(window.__EMU)au.useEmulator('http://127.0.0.1:9099',{disableWarnings:true});
+  if(!au.currentUser)await au.signInAnonymously();
+  const fs=firebase.firestore(app);try{fs.settings({ignoreUndefinedProperties:true,merge:true});if(window.__EMU)fs.useEmulator('127.0.0.1',8080)}catch(e){}
+  bh=fs;bhErr='';return bh}catch(e){bhP=null;bhErr=e&&e.code||'loi';return null}})();
+ return bhP;
+}
+async function bhProdsLoad(){
+ if(!db){$('oBhN').textContent='Đăng nhập kho chung để nối app bảo hành.';return}
+ if(bhProds.length){bhPFill();return}
+ $('oBhN').textContent='Đang tải danh sách sản phẩm của app bảo hành…';
+ const f=await bhInit();if(!f){$('oBhN').textContent='Chưa kết nối được app bảo hành (cần mạng).';return}
+ try{const s=await f.collection('products').get();bhProds=[...new Map(s.docs.map(d=>d.data()).filter(p=>p&&p.name).map(p=>[p.name,p])).values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'));bhPFill()}catch(e){$('oBhN').textContent='Không đọc được danh sách sản phẩm app bảo hành.'}
+}
+function bhPFill(){
+ $('bhPList').innerHTML=bhProds.map(p=>`<option value="${esc(p.name)}">`).join('');
+ const v=$('oBhP').value.trim();
+ if(!v){const m=$('oModel').value.trim().toUpperCase(),t=($('oType').value||'').toUpperCase(),hit=m?bhProds.filter(p=>String(p.name).toUpperCase().includes(m)):[];
+  $('oBhN').textContent=hit.length?'Gợi ý: '+hit.slice(0,3).map(p=>p.name).join(' · '):'Chọn tên sản phẩm giống hệt bên app bảo hành để máy nhập vào đúng chỗ.'}
+ else $('oBhN').textContent=bhProds.some(p=>p.name===v)?'✅ Đúng tên sản phẩm bên app bảo hành':'⚠️ Tên này chưa có bên app bảo hành – máy vẫn ghi sổ bảo hành, nhưng KHÔNG nhập vào kho bên đó.';
+}
+$('oBhP').addEventListener('input',()=>bhProds.length&&bhPFill());$('oModel').addEventListener('change',()=>bhProds.length&&bhPFill());
+// tìm bản ghi kho bên app bảo hành theo seri
+async function bhFindSt(f,sn){const d=await f.collection('stock').doc(bhStId(sn)).get();if(d.exists)return{ref:d.ref,v:d.data()};const q=await f.collection('stock').where('serial','==',sn).limit(1).get();return q.empty?null:{ref:q.docs[0].ref,v:q.docs[0].data()}}
+async function bhSync(u,gone){
+ if(!bhOn())return;const sn=u.serial||u.mac;if(!sn)return;
+ const f=await bhInit();if(!f)return;
+ const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||'',now=new Date().toISOString();
+ if(prod&&!bhProds.length&&!gone)await bhProdsLoad();
+ const pOk2=bhProds.find(p=>p.name===prod)||null;
+ const st=await bhFindSt(f,sn);
+ if(gone){ // máy bị xoá ở app kho: chỉ gỡ bản ghi do app kho tạo
+  if(st&&st.v.by===BH_BY&&st.v.status==='in')await st.ref.delete();
+  const r=await f.collection('warranties').doc(bhRegId(sn)).get();if(r.exists)await r.ref.delete();return}
+ if(u.status==='sold'){
+  const mine=f.collection('warranties').doc(bhRegId(sn)),q=await f.collection('warranties').where('serial','==',sn).limit(5).get(),other=q.docs.find(d=>d.id!==mine.id);
+  const note=`Lô ${u.lotCode||''}${u.mac?' · MAC '+u.mac:''} · xuất từ app Kho seri`;
+  if(other){const v=other.data();if(u.mac&&!v.mac)await other.ref.set({mac:u.mac,updatedAt:now},{merge:true})}
+  else await mine.set({serial:sn,product:prod||[u.type,u.model].filter(Boolean).join(' '),customer:u.customer||'Khách lẻ',phone:'',purchaseDate:u.soldDate||today(),months:+u.bh||0,mac:u.mac||'',lot:u.lotCode||'',fileNote:note,orderCode:'',addedBy:BH_BY,addedNote:'Tự ghi khi quét xuất ở app Kho seri',src:'khoseri',updatedAt:now,createdAt:now},{merge:true});
+  if(st&&st.v.status==='in')await st.ref.set({status:'out',outAt:now,customer:u.customer||'Khách lẻ',outKind:'ban',orderCode:'Kho seri',updatedAt:now},{merge:true});
+  return}
+ // trong kho
+ const r=await f.collection('warranties').doc(bhRegId(sn)).get();if(r.exists)await r.ref.delete(); // nhập lại kho → bỏ sổ BH do app kho ghi
+ if(st){const p={updatedAt:now};if(u.mac&&st.v.mac!==u.mac&&(!st.v.mac||st.v.by===BH_BY))p.mac=u.mac;if(u.lotCode&&!st.v.lot)p.lot=u.lotCode;
+  if(st.v.status!=='in'&&st.v.by===BH_BY&&st.v.outKind==='ban'){p.status='in';p.outAt=firebase.firestore.FieldValue.delete();p.customer=firebase.firestore.FieldValue.delete()}
+  if(Object.keys(p).length>1)await st.ref.set(p,{merge:true});return}
+ if(!pOk2||!u.serial)return; // chưa chọn đúng sản phẩm bên app bảo hành → không nhập kho bên đó
+ await f.collection('stock').doc(bhStId(sn)).set({serial:u.serial,product:pOk2.name,months:pOk2.months??12,code:pOk2.code||'',status:'in',importedAt:now,ref:'App Kho seri – lô '+(u.lotCode||''),by:BH_BY,lot:u.lotCode||'',mac:u.mac||'',src:'khoseri'});
+}
+let bhQ=Promise.resolve();const bhRun=(u,g)=>{if(!bhOn())return;bhQ=bhQ.then(()=>bhSync(u,g)).catch(e=>{console.warn('bh',e);toast('Chưa ghi được sang app bảo hành ('+(e&&e.code||'lỗi')+'), sẽ thử lại khi bấm "Gửi lô này".')})};
+{const pu=S.putUnit,du=S.delUnit;
+ S.putUnit=async u=>{await pu(u);bhRun(u)};
+ S.delUnit=async id=>{const u=units.find(x=>x.id===id)||(local?L.units.find(x=>x.id===id):null);await du(id);if(u)bhRun(u,true)};}
+$('bBhT').onclick=()=>{const off=lsGet('khoQA.bhLink')==='off';if(!off&&!confirm('Tắt nối app bảo hành trên điện thoại này? Quét nhập/xuất sẽ không ghi sang app bảo hành nữa.'))return;lsSet('khoQA.bhLink',off?'':'off');bkBar();if(cur)renderLot();toast(off?'Đã bật nối app bảo hành':'Đã tắt nối app bảo hành')};
+$('bBhLot').onclick=async()=>{if(!cur||!bhOn())return;const o=cur;
+ if(!o.bhProduct&&!confirm('Lô này chưa chọn tên sản phẩm bên app bảo hành, nên chỉ máy ĐÃ XUẤT được ghi sổ bảo hành (không nhập kho bên đó). Vẫn gửi?'))return;
+ const us=await S.lotUnits(o.id);$('bBhLot').disabled=true;toast(`Đang gửi ${us.length} máy sang app bảo hành…`);
+ try{await bhProdsLoad();for(const u of us)await bhSync(u);toast(`✅ Đã gửi ${us.length} máy của lô ${o.code} sang app bảo hành`)}catch(e){toast('Chưa gửi xong ('+(e&&e.code||'lỗi')+'), bấm lại để gửi tiếp.')}
+ $('bBhLot').disabled=false};
+
 /* ---------- boot ---------- */
 // Cấu hình kho chung Firebase (mã công khai của web, không phải mật khẩu)
 const FBC={apiKey:"AIzaSyBPpDn-Btv_F3WZleJAK5ix9Vp61kJDnE4",authDomain:"kho-quang-anh.firebaseapp.com",projectId:"kho-quang-anh",storageBucket:"kho-quang-anh.firebasestorage.app",messagingSenderId:"682293890099",appId:"1:682293890099:web:9ca50d4545f4c505d16746"};
@@ -1174,6 +1246,7 @@ function bkBar(){
  $('bAcc').textContent=local?'☁ Đăng nhập kho chung':'Đăng xuất ('+(me&&me.email||'')+')';
  $('bkN').textContent=local?'Dữ liệu đang lưu riêng trên máy này. Nên tải file sao lưu thường xuyên.':'Đang dùng kho chung cho mọi điện thoại. Mất mạng vẫn quét được, có sóng máy tự gửi lên.';
  const ld=local?null:localData(),n=ld?ld.units.length+ld.lots.length:0;
+ $('bBhT').hidden=local;$('bBhT').textContent=lsGet('khoQA.bhLink')==='off'?'🔗 Nối app bảo hành: ĐANG TẮT (bấm để bật)':'🔗 Nối app bảo hành: ĐANG BẬT';
  $('bUp').hidden=local||!n;if(n)$('bUp').textContent=`⬆ Chuyển ${ld.units.length} máy (${ld.lots.length} lô) đang lưu trên điện thoại này lên kho chung`+(lsGet(MIG)?' · đã chuyển trước đó':'');
 }
 function goLocal(){if(local||db)return;local=true;L=localData();lots=L.lots.slice();$('status').textContent='Dữ liệu lưu riêng trên máy này';bkBar();renderLots()}
