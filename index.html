@@ -404,7 +404,7 @@ function renderLots(){
 function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;
  // lô HDMI 1-1 tạo trước (kiểu chỉ seri) → tự chuyển sang Bộ 2 seri (2 dòng quét)
- if(cur.mode==='serial'&&TYPE_MODE[cur.type]==='set2'){cur={...cur,mode:'set2'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô HDMI đã chuyển sang quét Bộ 2 seri: Seri 1 + Seri 2'),400)}
+ if(cur.mode==='serial'&&(TYPE_MODE[cur.type]==='set2'||/hdmi/i.test((cur.type||'')+' '+(cur.model||'')))){cur={...cur,mode:'set2'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô HDMI đã chuyển sang quét Bộ 2 seri: Seri 1 + Seri 2'),400)}
  sel.clear();sessNew=0;pend=null;lastId='';hideFix();
  $('fS').querySelector('span').textContent=cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';if(!$('sHint')._d)$('sHint')._d=$('sHint').innerHTML;$('sHint').innerHTML=cur.mode==='serial'?'<b>Quét tới đâu lưu tới đó:</b> quét hoặc gõ số seri rồi bấm Enter là máy được lưu ngay. Seri viết tay (VD 39139-140) thì gõ tay; sau máy đầu tiên, bấm nút số gợi ý để lưu máy tiếp theo.':$('sHint')._d;
  $('sSer').placeholder=cur.mode==='serial'?'Quét hoặc gõ seri rồi bấm Enter':'Quét hoặc gõ seri';
