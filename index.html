@@ -210,7 +210,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
   <div class="bar mv" id="mvBar"><label class="ck"><input type="checkbox" id="ckAll"> Chọn tất cả</label><span id="mvN" class="note">Tick ô vuông ở máy cần chuyển</span><select id="mvTo"></select><button class="pri" id="bMove" disabled>🔁 Chuyển lô</button></div>
-  <div class="bar" id="pairBar" hidden style="border:1px dashed #7c3aed;border-radius:12px;padding:8px 10px;background:rgba(124,58,237,.05)"><span class="note" id="pairN" style="flex:1 1 100%;color:#6d28d9;font-weight:600"></span><button class="gh" id="bPair" disabled>🔗 Gộp 2 seri đã chọn thành 1 bộ</button><button class="pri" id="bPairAuto">🔗 Tự gộp các seri liền nhau</button></div>
+  <div class="bar" id="pairBar" hidden style="border:1px dashed #7c3aed;border-radius:12px;padding:8px 10px;background:rgba(124,58,237,.05)"><span class="note" id="pairN" style="flex:1 1 100%;color:#6d28d9;font-weight:600"></span><button class="gh" id="bPair">🔗 Gộp 2 seri đã chọn thành 1 bộ</button><button class="pri" id="bPairAuto">🔗 Tự gộp các seri liền nhau</button></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
   <p class="note" id="uNote"></p>
  </section>
@@ -485,12 +485,12 @@ const loneOf=()=>units.filter(u=>!(u.sers&&u.sers.length)&&u.serial&&!/-/.test(u
 function pairUpd(){const b=$('pairBar');if(!cur||!(cur.mode==='set2'||/hdmi/i.test((cur.type||'')+' '+(cur.model||'')))){b.hidden=true;return}const L=loneOf();if(!L.length){b.hidden=true;return}
  b.hidden=false;const ch=L.filter(u=>sel.has(u.id));
  $('pairN').textContent=`⚠️ Có ${L.length} seri lẻ chưa thành bộ. Tick đúng 2 seri của cùng 1 bộ rồi bấm Gộp, hoặc bấm Tự gộp các seri liền nhau (VD 52540480 + 52540481).`;
- $('bPair').disabled=!(ch.length===2&&sel.size===2);}
+ const ok=ch.length===2&&sel.size===2,B=$('bPair');B.disabled=false;B.className=ok?'pri':'gh';B.textContent=ok?`🔗 Gộp ${ch[0].serial} + ${ch[1].serial} thành 1 bộ`:`🔗 Gộp 2 seri đã chọn thành 1 bộ (đang chọn ${ch.length}/2)`;}
 const numS=v=>/^\d+$/.test(v)?BigInt(v):null;
 async function pairMerge(a,b){const[x,y]=[a,b].sort((p,q)=>{const P=numS(p.serial),Q=numS(q.serial);return P!=null&&Q!=null?(P<Q?-1:P>Q?1:0):p.serial.localeCompare(q.serial)});
  const u={...x,serial:x.serial+'-'+y.serial,sers:[x.serial,y.serial],mac:'',ts:Math.min(x.ts||0,y.ts||0)||Date.now(),hist:[...(x.hist||[]),{k:'gopbo',at:Date.now(),lot:cur.code,note:'Gộp '+x.serial+' + '+y.serial}]};u.id=keyOf(u);
  await S.delUnit(x.id);await S.delUnit(y.id);await S.putUnit(u);return u}
-$('bPair').onclick=async()=>{if(busy||!cur)return;const ch=loneOf().filter(u=>sel.has(u.id));if(ch.length!==2){toast('Tick đúng 2 seri lẻ của cùng 1 bộ');return}
+$('bPair').onclick=async()=>{if(busy||!cur)return;const ch=loneOf().filter(u=>sel.has(u.id));if(ch.length!==2||sel.size!==2){toast(`Tick ô vuông ở đúng 2 seri lẻ của cùng 1 bộ (đang chọn ${sel.size}) rồi bấm lại`);$('units').scrollIntoView({behavior:'smooth',block:'start'});return}
  if(!confirm(`Gộp thành 1 bộ?\nSeri 1: ${ch[0].serial}\nSeri 2: ${ch[1].serial}`))return;busy=true;
  try{const u=await pairMerge(ch[0],ch[1]);sel.clear();recount(cur.id);toast('✅ Đã gộp thành bộ '+u.serial)}catch(e){fail(e)}finally{busy=false;renderUnits()}};
 $('bPairAuto').onclick=async()=>{if(busy||!cur)return;
