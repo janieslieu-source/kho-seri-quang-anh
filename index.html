@@ -287,6 +287,13 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <div id="nB" style="display:grid;gap:4px"></div>
  <div class="foot"><button type="button" class="gh" id="nAgain">Tải lại file</button><button class="pri">Đóng</button></div>
 </form></dialog>
+<dialog id="dEd"><form method="dialog">
+ <h3 id="edT">✏️ Sửa số seri</h3>
+ <label><span id="edL1">Seri 1</span><input id="edS1" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="numeric"></label>
+ <label><span id="edL2">Seri 2</span><input id="edS2" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+ <p class="note" id="edN"></p><p class="msg" id="edM"></p>
+ <div class="foot"><button type="button" class="gh" data-close>Huỷ</button><button type="button" class="pri" id="edGo">💾 Lưu sửa</button></div>
+</form></dialog>
 <dialog id="dText"><form method="dialog">
  <h3 id="dtT"></h3><pre id="dtB"></pre>
  <div class="foot"><button type="button" class="gh" data-close>Đóng</button><button type="button" class="pri" id="dtC">Sao chép</button></div>
@@ -464,7 +471,7 @@ function renderUnits(){updNext();renderOrd();
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
  $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"${sel.has(u.id)?' class="selr"':''}><td><label class="ck"><input type="checkbox" data-ck${sel.has(u.id)?' checked':''}> ${u.no}</label></td>${u.sers&&u.sers.length>1?`<td class="c">① ${esc(u.sers[0])}</td><td class="c">② ${esc(u.sers.slice(1).join(' · '))}</td><td class="c">${esc('Bộ '+u.serial)}</td>`:`<td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'&&cur.mode!=='set2'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>`}
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${ksTag(u)}${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
-  <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
+  <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini" data-a="edit">✏️ Sửa</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
  mvUpd(list);
 }
@@ -649,6 +656,30 @@ $('gGo').onclick=async()=>{if(!cur||busy)return;
   setTimeout(()=>{renderUnits();showFields()},300);
  }catch(e){fail(e)}finally{busy=false;$('gGo').disabled=false}
 };
+// ✏️ sửa trực tiếp seri (bộ 2 seri: Seri 1 + Seri 2 riêng; máy thường: seri + MAC)
+let edU=null;const isSetLot=o=>!!o&&(o.mode==='set2'||/hdmi/i.test((o.type||'')+' '+(o.model||'')));
+function openEd(u){edU=u;const o=lots.find(x=>x.id===u.lotId)||cur,set=isSetLot(o);
+ const p=u.sers&&u.sers.length?u.sers:set&&/^[^-]+-[^-]+$/.test(u.serial||'')?u.serial.split('-'):[u.serial||''];
+ $('edL1').textContent=set?'① Seri 1 (đầu phát)':'Số seri';$('edL2').textContent=set?'② Seri 2 (đầu thu) – để trống nếu chỉ có 1 seri':'Số MAC';
+ $('edS1').value=p[0]||'';$('edS2').value=set?(p[1]||''):(u.mac||'');$('edS2').setAttribute('inputmode',set?'numeric':'text');
+ $('edN').textContent=set?'Sửa riêng từng seri. Seri 2 trùng 1 seri lẻ trong lô này thì app tự gộp seri lẻ đó vào bộ.':'';$('edM').textContent='';$('edM').className='msg';
+ $('dEd').showModal();setTimeout(()=>$('edS1').focus(),50)}
+$('edS1').addEventListener('keydown',e=>{if(e.key==='Enter'||e.keyCode===13){e.preventDefault();$('edS2').focus()}});$('edS2').addEventListener('keydown',e=>{if(e.key==='Enter'||e.keyCode===13){e.preventDefault();$('edGo').click()}});
+$('edGo').onclick=async()=>{const u=edU;if(!u||busy)return;const o=lots.find(x=>x.id===u.lotId)||cur,set=isSetLot(o),M=$('edM');
+ const s1=nSer($('edS1').value),r2=$('edS2').value.trim(),s2=set?nSer(r2):'',mac=!set&&r2?macVal(noPfx(r2).trim()):'';
+ const bad=t=>{M.className='msg bad';M.textContent=t};
+ if(!s1&&!mac)return bad('Nhập số seri.');if(set&&s2&&s1===s2)return bad('Seri 2 trùng Seri 1.');if(!set&&r2&&!mac)return bad('MAC không hợp lệ.');
+ busy=true;
+ try{const absorb=[],lone=d=>d.lotId===u.lotId&&!(d.sers&&d.sers.length)&&!d.mac&&d.status!=='sold'&&!/-/.test(d.serial||'');
+  for(const x of[s1,s2].filter(Boolean)){const d=await dupOf(x,'',u.id);if(!d)continue;if(set&&lone(d)){absorb.push(d);continue}
+   return bad(`Seri ${x} đã có ở ${d.lotId===u.lotId?'lô này':'lô '+d.lotCode} (${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ'):''}.`)}
+  if(mac){const d=await dupOf('',mac,u.id);if(d)return bad(`MAC ${mac} đã có ở máy ${d.serial||d.mac} (lô ${d.lotCode}).`)}
+  const old=u.serial||u.mac,nv=set&&s2?s1+'-'+s2:s1;
+  const nu={...u,serial:nv,mac:set?(u.mac||''):mac,hist:addH(u,{k:'sua',note:`Sửa ${old||'—'} → ${nv||mac}${absorb.length?' (gộp seri lẻ '+absorb.map(d=>d.serial).join(', ')+')':''}`})};
+  if(set&&s2)nu.sers=[s1,s2];else delete nu.sers;nu.id=keyOf(nu);
+  for(const d of absorb)await S.delUnit(d.id);if(nu.id!==u.id)await S.delUnit(u.id);await S.putUnit(nu);recount(u.lotId);
+  $('dEd').close();toast(`✅ Đã sửa: ${nv}${absorb.length?' (đã gộp '+absorb.length+' seri lẻ)':''}`);
+ }catch(e){fail(e)}finally{busy=false;renderUnits()}};
 const isEnd=e=>e.key==='Enter'||e.keyCode===13||(e.key==='Tab'&&!e.shiftKey&&e.target.value.trim());
 for(const id of['sSer','sMac']){$(id).addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();scanIn($(id).value,id)});$(id).addEventListener('focus',()=>$(id).select())}
 const clrReset=()=>{const b=$('bClr');b.dataset.sure='';b.textContent='🗑 Xoá'};
@@ -679,6 +710,7 @@ $('units').addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const u=units.find(x=>x.id===b.closest('tr').dataset.u);if(!u)return;const a=b.dataset.a;
  try{
   if(a==='cont'){contUnit(u);return}
+  if(a==='edit'){openEd(u);return}
   if(a==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Chắc chắn?';return}if(pend&&pend.id===u.id){pend=null;showFields()}await S.delUnit(u.id);recount(u.lotId);toast('Đã xoá máy '+(u.serial||u.mac),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='sell'){const c=$('xCus').value.trim();await S.putUnit(sellU(u));recount(u.lotId);toast('Đã xuất '+(u.serial||u.mac)+(c?'':' (chưa ghi khách, nhập ở tab Quét xuất hàng)'),async()=>{await S.putUnit(u);recount(u.lotId)})}
   else if(a==='unsell'){await S.putUnit({...u,status:'in',customer:'',soldDate:'',bh:0,bhUntil:'',hist:addH(u,{k:'tra',customer:u.customer||'',date:today()})});recount(u.lotId);toast('Đã nhập lại kho',async()=>{await S.putUnit(u);recount(u.lotId)})}
@@ -697,10 +729,11 @@ function histOf(u){
  for(const e of h)if(e.k==='xuat'&&!e.slip)e.slip=slipFor(u,e);
  return h.sort((a,b)=>a.at-b.at);
 }
-const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho',chuyen:'🔁 Chuyển lô',gopbo:'🔗 Gộp thành bộ'};
+const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho',chuyen:'🔁 Chuyển lô',gopbo:'🔗 Gộp thành bộ',sua:'✏️ Sửa seri'};
 function evText(e){
  if(e.k==='nhap')return `Lô <b>${esc(e.lot||'')}</b>${e.lotDate?' · ngày nhập lô <b>'+fDate(e.lotDate)+'</b>':''}${e.sup?' · NCC '+esc(e.sup):''}`;
  if(e.k==='xuat')return `Khách <b>${esc(e.customer||'Khách lẻ')}</b> · ngày mua <b>${fDate(e.date)}</b> · ${e.bh?'BH '+e.bh+' tháng đến '+fDate(e.bhUntil):'Không BH'}${e.slip?' · phiếu <b>'+esc(e.slip)+'</b>':''}`;
+ if(e.k==='sua')return esc(e.note||'Sửa số seri');
  if(e.k==='gopbo')return esc(e.note||'Gộp 2 seri thành 1 bộ')+(e.lot?' · lô <b>'+esc(e.lot)+'</b>':'');
  if(e.k==='chuyen')return `Chuyển từ lô <b>${esc(e.from||'')}</b> sang lô <b>${esc(e.lot||'')}</b>`;
  return `Khách trả lại / hủy xuất${e.customer?' (trước đó bán cho <b>'+esc(e.customer)+'</b>)':''}`;
