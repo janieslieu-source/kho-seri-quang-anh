@@ -210,6 +210,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
   <div class="bar mv" id="mvBar"><label class="ck"><input type="checkbox" id="ckAll"> Chọn tất cả</label><span id="mvN" class="note">Tick ô vuông ở máy cần chuyển</span><select id="mvTo"></select><button class="pri" id="bMove" disabled>🔁 Chuyển lô</button></div>
+  <div class="bar" id="pairBar" hidden style="border:1px dashed #7c3aed;border-radius:12px;padding:8px 10px;background:rgba(124,58,237,.05)"><span class="note" id="pairN" style="flex:1 1 100%;color:#6d28d9;font-weight:600"></span><button class="gh" id="bPair" disabled>🔗 Gộp 2 seri đã chọn thành 1 bộ</button><button class="pri" id="bPairAuto">🔗 Tự gộp các seri liền nhau</button></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
   <p class="note" id="uNote"></p>
  </section>
@@ -477,7 +478,27 @@ function mvUpd(list){
  $('mvN').textContent=sel.size?`Đã chọn ${sel.size} máy`:'Tick ô vuông ở máy cần chuyển';
  $('ckAll').checked=mvShown.length>0&&mvShown.every(u=>sel.has(u.id));
  $('bMove').disabled=!sel.size||!$('mvTo').value;
+ pairUpd();
 }
+// 🔗 bộ 2 seri: gộp các seri lẻ (quét trước, mỗi seri thành 1 máy) thành bộ "seri1-seri2"
+const loneOf=()=>units.filter(u=>!(u.sers&&u.sers.length)&&u.serial&&!/-/.test(u.serial)&&!u.mac&&u.status!=='sold');
+function pairUpd(){const b=$('pairBar');if(!cur||!(cur.mode==='set2'||/hdmi/i.test((cur.type||'')+' '+(cur.model||'')))){b.hidden=true;return}const L=loneOf();if(!L.length){b.hidden=true;return}
+ b.hidden=false;const ch=L.filter(u=>sel.has(u.id));
+ $('pairN').textContent=`⚠️ Có ${L.length} seri lẻ chưa thành bộ. Tick đúng 2 seri của cùng 1 bộ rồi bấm Gộp, hoặc bấm Tự gộp các seri liền nhau (VD 52540480 + 52540481).`;
+ $('bPair').disabled=!(ch.length===2&&sel.size===2);}
+const numS=v=>/^\d+$/.test(v)?BigInt(v):null;
+async function pairMerge(a,b){const[x,y]=[a,b].sort((p,q)=>{const P=numS(p.serial),Q=numS(q.serial);return P!=null&&Q!=null?(P<Q?-1:P>Q?1:0):p.serial.localeCompare(q.serial)});
+ const u={...x,serial:x.serial+'-'+y.serial,sers:[x.serial,y.serial],mac:'',ts:Math.min(x.ts||0,y.ts||0)||Date.now(),hist:[...(x.hist||[]),{k:'gopbo',at:Date.now(),lot:cur.code,note:'Gộp '+x.serial+' + '+y.serial}]};u.id=keyOf(u);
+ await S.delUnit(x.id);await S.delUnit(y.id);await S.putUnit(u);return u}
+$('bPair').onclick=async()=>{if(busy||!cur)return;const ch=loneOf().filter(u=>sel.has(u.id));if(ch.length!==2){toast('Tick đúng 2 seri lẻ của cùng 1 bộ');return}
+ if(!confirm(`Gộp thành 1 bộ?\nSeri 1: ${ch[0].serial}\nSeri 2: ${ch[1].serial}`))return;busy=true;
+ try{const u=await pairMerge(ch[0],ch[1]);sel.clear();recount(cur.id);toast('✅ Đã gộp thành bộ '+u.serial)}catch(e){fail(e)}finally{busy=false;renderUnits()}};
+$('bPairAuto').onclick=async()=>{if(busy||!cur)return;
+ const L=loneOf().filter(u=>numS(u.serial)!=null).sort((a,b)=>{const A=numS(a.serial),B=numS(b.serial);return A<B?-1:A>B?1:0}),P=[];
+ for(let i=0;i<L.length-1;i++){if(numS(L[i+1].serial)===numS(L[i].serial)+1n&&L[i].serial.length===L[i+1].serial.length){P.push([L[i],L[i+1]]);i++}}
+ if(!P.length){toast('Không có seri lẻ nào liền nhau để tự gộp – tick 2 seri rồi bấm Gộp');return}
+ if(!confirm(`Tự gộp ${P.length} bộ:\n`+P.slice(0,15).map(([a,b])=>`• ${a.serial} + ${b.serial}`).join('\n')+(P.length>15?`\n… và ${P.length-15} bộ nữa`:'')+'\n\nKiểm tra đúng các cặp seri cùng 1 bộ rồi bấm OK.'))return;busy=true;
+ try{for(const[a,b]of P)await pairMerge(a,b);sel.clear();recount(cur.id);toast(`✅ Đã gộp ${P.length} bộ`)}catch(e){fail(e)}finally{busy=false;renderUnits()}};
 $('units').addEventListener('change',e=>{const c=e.target.closest('[data-ck]');if(!c)return;const id=c.closest('tr').dataset.u;c.checked?sel.add(id):sel.delete(id);c.closest('tr').classList.toggle('selr',c.checked);mvUpd()});
 $('ckAll').addEventListener('change',()=>{const on=$('ckAll').checked;mvShown.forEach(u=>on?sel.add(u.id):sel.delete(u.id));renderUnits()});
 $('mvTo').addEventListener('change',()=>mvUpd());
@@ -676,10 +697,11 @@ function histOf(u){
  for(const e of h)if(e.k==='xuat'&&!e.slip)e.slip=slipFor(u,e);
  return h.sort((a,b)=>a.at-b.at);
 }
-const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho',chuyen:'🔁 Chuyển lô'};
+const KN={nhap:'📥 Nhập kho',xuat:'📤 Xuất bán',tra:'↩️ Nhập lại kho',chuyen:'🔁 Chuyển lô',gopbo:'🔗 Gộp thành bộ'};
 function evText(e){
  if(e.k==='nhap')return `Lô <b>${esc(e.lot||'')}</b>${e.lotDate?' · ngày nhập lô <b>'+fDate(e.lotDate)+'</b>':''}${e.sup?' · NCC '+esc(e.sup):''}`;
  if(e.k==='xuat')return `Khách <b>${esc(e.customer||'Khách lẻ')}</b> · ngày mua <b>${fDate(e.date)}</b> · ${e.bh?'BH '+e.bh+' tháng đến '+fDate(e.bhUntil):'Không BH'}${e.slip?' · phiếu <b>'+esc(e.slip)+'</b>':''}`;
+ if(e.k==='gopbo')return esc(e.note||'Gộp 2 seri thành 1 bộ')+(e.lot?' · lô <b>'+esc(e.lot)+'</b>':'');
  if(e.k==='chuyen')return `Chuyển từ lô <b>${esc(e.from||'')}</b> sang lô <b>${esc(e.lot||'')}</b>`;
  return `Khách trả lại / hủy xuất${e.customer?' (trước đó bán cho <b>'+esc(e.customer)+'</b>)':''}`;
 }
