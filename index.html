@@ -402,7 +402,10 @@ function renderLots(){
 
 /* ---------- render: lot detail ---------- */
 function openLot(id){
- cur=lots.find(o=>o.id===id);if(!cur)return;sel.clear();sessNew=0;pend=null;lastId='';hideFix();
+ cur=lots.find(o=>o.id===id);if(!cur)return;
+ // lô HDMI 1-1 tạo trước (kiểu chỉ seri) → tự chuyển sang Bộ 2 seri (2 dòng quét)
+ if(cur.mode==='serial'&&TYPE_MODE[cur.type]==='set2'){cur={...cur,mode:'set2'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô HDMI đã chuyển sang quét Bộ 2 seri: Seri 1 + Seri 2'),400)}
+ sel.clear();sessNew=0;pend=null;lastId='';hideFix();
  $('fS').querySelector('span').textContent=cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';if(!$('sHint')._d)$('sHint')._d=$('sHint').innerHTML;$('sHint').innerHTML=cur.mode==='serial'?'<b>Quét tới đâu lưu tới đó:</b> quét hoặc gõ số seri rồi bấm Enter là máy được lưu ngay. Seri viết tay (VD 39139-140) thì gõ tay; sau máy đầu tiên, bấm nút số gợi ý để lưu máy tiếp theo.':$('sHint')._d;
  $('sSer').placeholder=cur.mode==='serial'?'Quét hoặc gõ seri rồi bấm Enter':'Quét hoặc gõ seri';
  $('sSer').value='';$('sMac').value='';$('sMsg').textContent='';$('uq').value='';
@@ -521,21 +524,24 @@ function wantKind(){const m=cur.mode;if(m==='serial')return's';if(m==='mac')retu
 // 📦 bộ 2 seri (HDMI không dây 1-1): 2 dòng quét Seri 1 + Seri 2 → lưu 1 bộ
 async function set2Scan(raw,from){
  const A=$('sSer'),B=$('sMac');raw=String(raw||'').trim();if(busy)return;hideFix();
+ const lone=d=>d.lotId===cur.id&&!(d.sers&&d.sers.length)&&!d.mac&&d.status!=='sold'&&!/-/.test(d.serial||'');   // máy lẻ chỉ 1 seri quét trước đó trong lô này → gộp vào bộ
  if(from==='cam')from=A.value.trim()?'sMac':'sSer';
  const v=nSer(raw);if(!v){(from==='sMac'?B:A).focus();return}
  if(isBoard(v)){flash('scanBox','sMsg','bad',`Mã ${v} là mã bo mạch, không phải seri – không lưu.`);return}
  if(from!=='sMac'){A.value=v;busy=true;let d;try{d=await dupOf(v,'','')}finally{busy=false}
+  if(d&&lone(d))d=null;
   if(d){flash('scanBox','sMsg','bad',`Trùng! Seri ${v} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode} (bộ ${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);A.value='';A.focus();return}
   $('sMsg').className='msg ok';$('sMsg').textContent=`Seri 1: ${v} – giờ quét Seri 2 của bộ này`;B.value='';B.focus();return}
  const s1=nSer(A.value);B.value=v;
  if(!s1){flash('scanBox','sMsg','bad','Quét Seri 1 trước rồi mới quét Seri 2.');B.value='';A.value=v;A.focus();return}
  if(s1===v){flash('scanBox','sMsg','bad','Seri 2 trùng Seri 1 – quét tem seri còn lại của bộ.');B.value='';B.focus();return}
  busy=true;
- try{for(const x of[s1,v]){const d=await dupOf(x,'','');if(d){flash('scanBox','sMsg','bad',`Trùng! Seri ${x} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode} (bộ ${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ'):''}. Không lưu.`);if(x===v){B.value='';B.focus()}else{A.value='';B.value='';A.focus()}return}}
+ try{const old=[];for(const x of[s1,v]){const d=await dupOf(x,'','');if(d&&lone(d)){old.push(d);continue}if(d){flash('scanBox','sMsg','bad',`Trùng! Seri ${x} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode} (bộ ${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ'):''}. Không lưu.`);if(x===v){B.value='';B.focus()}else{A.value='';B.value='';A.focus()}return}}
   const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:s1+'-'+v,sers:[s1,v],mac:'',status:'in',customer:'',soldDate:'',ts:Date.now(),hist:[{k:'nhap',at:Date.now(),lot:cur.code,lotDate:cur.date,sup:cur.sup||''}]};u.id=keyOf(u);
+  for(const o of old)if(o.id!==u.id)await S.delUnit(o.id);
   await S.putUnit(u);recount(cur.id);sessNew++;lastId=u.id;
-  const list=[...units.filter(x=>x.id!==u.id),u],n=list.length,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
-  flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu bộ #${n}: Seri 1 ${s1} + Seri 2 ${v}${over} – quét Seri 1 bộ tiếp theo`);
+  const list=[...units.filter(x=>x.id!==u.id&&!old.some(o=>o.id===x.id)),u],n=list.length,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
+  flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu bộ #${n}: Seri 1 ${s1} + Seri 2 ${v}${old.length?' (đã gộp '+old.length+' seri lẻ quét trước)':''}${over} – quét Seri 1 bộ tiếp theo`);
   A.value='';B.value='';A.focus();checkFull(list);
  }catch(e){fail(e)}finally{busy=false}
 }
