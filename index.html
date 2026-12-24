@@ -550,14 +550,18 @@ const serOk=v=>{const h=nSer(v);if(!h||isBoard(h))return false;if(cur.type==='Đ
 const macOk=v=>{if(isBoard(v))return false;const h=noPfx(String(v||'')).replace(/[\s:.-]/g,'');return macLike(v)||/^[0-9A-F]{12}$/i.test(h)};
 function wantKind(){const m=cur.mode;if(m==='serial')return's';if(m==='mac')return'm';if(pend&&pend.serial&&!pend.mac)return'm';if(pend&&pend.mac&&!pend.serial)return's';if(!pend&&genQ().length&&!(isMF()&&mfQueue().length))return'm';return (live?.target||camTarget)==='sMac'?'m':'s'}
 // 📦 bộ 2 seri (HDMI không dây 1-1): 2 dòng quét Seri 1 + Seri 2 → lưu 1 bộ
+let set2Last=null;
 async function set2Scan(raw,from){
  const A=$('sSer'),B=$('sMac');raw=String(raw||'').trim();if(busy)return;hideFix();
  const lone=d=>d.lotId===cur.id&&!(d.sers&&d.sers.length)&&!d.mac&&d.status!=='sold'&&!/-/.test(d.serial||'');   // máy lẻ chỉ 1 seri quét trước đó trong lô này → gộp vào bộ
- if(from==='cam')from=A.value.trim()?'sMac':'sSer';
- const v=nSer(raw);if(!v){(from==='sMac'?B:A).focus();return}
+ const cam=from==='cam';if(cam)from=A.value.trim()?'sMac':'sSer';
+ const v=nSer(raw.replace(/^\s*(S\/?N|SERIAL(\s*NO\.?)?|SER)\s*[:#.\-]?\s*/i,''));
+ // camera đọc lại tem vừa quét → bỏ qua êm, không báo lỗi
+ if(cam&&v&&(v===nSer(A.value)||(set2Last&&set2Last.includes(v)))){$('sMsg').className='msg';$('sMsg').textContent=v===nSer(A.value)?`Đã có Seri 1: ${v} – đưa tem Seri 2 vào khung`:`Bộ ${set2Last.join('-')} đã lưu – đưa tem Seri 1 bộ tiếp theo vào khung`;return}if(!v){(from==='sMac'?B:A).focus();return}
  if(isBoard(v)){flash('scanBox','sMsg','bad',`Mã ${v} là mã bo mạch, không phải seri – không lưu.`);return}
  if(from!=='sMac'){A.value=v;busy=true;let d;try{d=await dupOf(v,'','')}finally{busy=false}
   if(d&&lone(d))d=null;
+  if(d&&cam&&d.lotId===cur.id&&d.status!=='sold'){$('sMsg').className='msg';$('sMsg').textContent=`Seri ${v} đã lưu trong bộ ${d.serial} – đưa tem bộ khác vào khung`;A.value='';return}
   if(d){flash('scanBox','sMsg','bad',`Trùng! Seri ${v} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode} (bộ ${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);A.value='';A.focus();return}
   $('sMsg').className='msg ok';$('sMsg').textContent=`Seri 1: ${v} – giờ quét Seri 2 của bộ này`;B.value='';B.focus();return}
  const s1=nSer(A.value);B.value=v;
@@ -567,7 +571,7 @@ async function set2Scan(raw,from){
  try{const old=[];for(const x of[s1,v]){const d=await dupOf(x,'','');if(d&&lone(d)){old.push(d);continue}if(d){flash('scanBox','sMsg','bad',`Trùng! Seri ${x} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode} (bộ ${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ'):''}. Không lưu.`);if(x===v){B.value='';B.focus()}else{A.value='';B.value='';A.focus()}return}}
   const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:s1+'-'+v,sers:[s1,v],mac:'',status:'in',customer:'',soldDate:'',ts:Date.now(),hist:[{k:'nhap',at:Date.now(),lot:cur.code,lotDate:cur.date,sup:cur.sup||''}]};u.id=keyOf(u);
   for(const o of old)if(o.id!==u.id)await S.delUnit(o.id);
-  await S.putUnit(u);recount(cur.id);sessNew++;lastId=u.id;
+  await S.putUnit(u);recount(cur.id);sessNew++;lastId=u.id;set2Last=[s1,v];
   const list=[...units.filter(x=>x.id!==u.id&&!old.some(o=>o.id===x.id)),u],n=list.length,over=n>cur.qty?' – vượt số lượng lô ('+cur.qty+')':'';
   flash('scanBox','sMsg',over?'warn':'ok',`✅ Đã lưu bộ #${n}: Seri 1 ${s1} + Seri 2 ${v}${old.length?' (đã gộp '+old.length+' seri lẻ quét trước)':''}${over} – quét Seri 1 bộ tiếp theo`);
   A.value='';B.value='';A.focus();checkFull(list);
@@ -862,7 +866,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-cam]
 let live=null,liveBusy=false;
 function lvState(){
  const t=live&&live.target;let h='';
- if(t==='sSer'||t==='sMac'){
+ if((t==='sSer'||t==='sMac')&&cur&&cur.mode==='set2'){const s1=$('sSer').value.trim();
+  h=`<div class="lr wait"><i>${s1?'2':'1'}</i><small>Bộ 2 seri · ${s1?'Seri 1: <b style="font:inherit;font-weight:700">'+esc(s1)+'</b>':'đã lưu '+units.length+' bộ'}</small><b>Đưa tem ${s1?'Seri 2 (đầu thu)':'Seri 1 (đầu phát)'} vào khung…</b></div>`;$('lvS').classList.add('rows');
+ }else if(t==='sSer'||t==='sMac'){
   const k=wantKind(),lab=k==='m'?'Số MAC (tem trắng)':(cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri');
   const done=units.filter(u=>!pend||u.id!==pend.id).length,no=done+1;
   const q=isMF()?mfQueue():[];
