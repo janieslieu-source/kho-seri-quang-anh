@@ -890,7 +890,7 @@ async function handleLive(txt){
  }finally{liveBusy=false}
 }
 async function openLive(target){
- const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+ const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
  const v=$('lvVideo');v.srcObject=stream;
  live={target,stream,stop:false,last:'',lastT:0};
  $('lvMsg').className='msg';$('lvMsg').textContent='Đưa đúng 1 tem vào khung trắng';lvState();
@@ -900,9 +900,11 @@ async function openLive(target){
  $('lvTorch').onclick=async()=>{torch=!torch;try{await track.applyConstraints({advanced:[{torch}]});$('lvTorch').textContent=torch?'Tắt đèn':'Bật đèn'}catch(e){}};
  const L_=live;
  const onCode=async txt=>{txt=String(txt||'').trim();if(!txt||L_.stop)return;const now=Date.now();if(txt===L_.last&&now-L_.lastT<3000)return;
-  if(await handleLive(txt)){L_.last=txt;L_.lastT=now}};
+  // chống đọc sai: chỉ nhận khi đọc ra CÙNG 1 mã 2 lần liền nhau
+  if(L_.cand!==txt||now-L_.candT>1500){L_.cand=txt;L_.candT=now;return}
+  L_.cand='';if(await handleLive(txt)){L_.last=txt;L_.lastT=now}};
  let det=null;
- if('BarcodeDetector' in window){try{det=new BarcodeDetector()}catch(e){}}
+ if('BarcodeDetector' in window){try{const want=['code_128','code_39','code_93','ean_13','qr_code','data_matrix'];let sup=[];try{sup=await BarcodeDetector.getSupportedFormats()}catch(e){}const f=want.filter(x=>sup.includes(x));det=f.length?new BarcodeDetector({formats:f}):new BarcodeDetector()}catch(e){}}
  const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
  let zr=null;
  const loop=async()=>{
@@ -911,7 +913,7 @@ async function openLive(target){
    const A=aimRect(v);
    if(det){const r=await det.detect(v);for(const x of r){const bb=x.boundingBox,cx=bb.x+bb.width/2,cy=bb.y+bb.height/2;if(cx>=A.x&&cx<=A.x+A.w&&cy>=A.y-A.h*.15&&cy<=A.y+A.h*1.15)await onCode(x.rawValue)}}
    else if(window.ZXing){
-    if(!zr){zr=new ZXing.MultiFormatReader();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zr.setHints(h)}
+    if(!zr){zr=new ZXing.MultiFormatReader();const h=new Map(),BF=ZXing.BarcodeFormat;h.set(ZXing.DecodeHintType.TRY_HARDER,true);h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[BF.CODE_128,BF.CODE_39,BF.CODE_93,BF.EAN_13,BF.QR_CODE,BF.DATA_MATRIX]);zr.setHints(h)}
     const y0=Math.max(0,A.y-A.h*.15),cw=A.w,ch=Math.min(v.videoHeight-y0,A.h*1.3),k=Math.min(1,1000/cw);
     c.width=Math.round(cw*k);c.height=Math.round(ch*k);g.drawImage(v,A.x,y0,cw,ch,0,0,c.width,c.height);
     try{const r=zr.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c))));await onCode(r.getText())}catch(e){}
@@ -1038,7 +1040,7 @@ async function decode(file){
  const full=crop(img,0,0,img.width,img.height,Math.min(1800,img.width));
  if('BarcodeDetector' in window){try{const r=await new BarcodeDetector().detect(img);for(const x of r)found.push(x.rawValue)}catch(e){}}
  if(!found.length&&window.ZXing){
-  const rd=new ZXing.MultiFormatReader(),h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);rd.setHints(h);
+  const rd=new ZXing.MultiFormatReader(),h=new Map(),BF=ZXing.BarcodeFormat;h.set(ZXing.DecodeHintType.TRY_HARDER,true);h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[BF.CODE_128,BF.CODE_39,BF.CODE_93,BF.EAN_13,BF.QR_CODE,BF.DATA_MATRIX]);rd.setHints(h);
   const tryC=c=>{for(const B of[ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){try{return rd.decode(new ZXing.BinaryBitmap(new B(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()}catch(e){}}return null};
   const scanSrc=async src=>{
    const t0=tryC(crop(src,0,0,src.width,src.height,Math.min(1600,src.width)));if(t0)found.push(t0);
