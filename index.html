@@ -209,7 +209,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="note" id="sHint"><b>Quét tới đâu lưu tới đó:</b> quét tem seri là máy được lưu ngay, quét tiếp tem MAC là tự ghép vào đúng máy đó. Không có súng: bấm biểu tượng máy ảnh rồi đưa camera qua tem seri, sau đó tem MAC.</div>
   </div>
   <div class="bar"><input id="uq" type="search" placeholder="Lọc seri / MAC trong lô…" autocomplete="off"><select id="us"><option value="">Tất cả</option><option value="in">Trong kho</option><option value="sold">Đã xuất</option></select></div>
-  <div class="bar mv" id="mvBar"><label class="ck"><input type="checkbox" id="ckAll"> Chọn tất cả</label><span id="mvN" class="note">Tick ô vuông ở máy cần chuyển</span><select id="mvTo"></select><button class="pri" id="bMove" disabled>🔁 Chuyển lô</button></div>
+  <div class="bar mv" id="mvBar"><label class="ck"><input type="checkbox" id="ckAll"> Chọn tất cả</label><span id="mvN" class="note">Tick ô vuông ở máy cần chuyển</span><select id="mvTo"></select><button class="pri" id="bMove" disabled>🔁 Chuyển lô</button><button class="pri" id="bBhSel" hidden style="background:#b45309;border-color:#b45309;width:100%">🔗 Gửi seri đã chọn cho Kho Quang Anh Audio duyệt</button></div>
   <div class="bar" id="pairBar" hidden style="border:1px dashed #7c3aed;border-radius:12px;padding:8px 10px;background:rgba(124,58,237,.05)"><span class="note" id="pairN" style="flex:1 1 100%;color:#6d28d9;font-weight:600"></span><button class="gh" id="bPair">🔗 Gộp 2 seri đã chọn thành 1 bộ</button><button class="pri" id="bPairAuto">🔗 Tự gộp các seri liền nhau</button></div>
   <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Số seri</th><th>MAC</th><th>Seri / MAC</th><th>Trạng thái</th><th>Quét lúc</th><th></th></tr></thead><tbody id="units"></tbody></table></div>
   <p class="note" id="uNote"></p>
@@ -489,6 +489,7 @@ function mvUpd(list){
  $('mvN').textContent=sel.size?`Đã chọn ${sel.size} máy`:'Tick ô vuông ở máy cần chuyển';
  $('ckAll').checked=mvShown.length>0&&mvShown.every(u=>sel.has(u.id));
  $('bMove').disabled=!sel.size||!$('mvTo').value;
+ {const B=$('bBhSel');B.hidden=!bhOn();B.disabled=!sel.size;B.textContent=sel.size?`🔗 Gửi ${sel.size} seri đã chọn cho Kho Quang Anh Audio duyệt`:'🔗 Tick ô vuông ở seri cần gửi Kho Quang Anh Audio duyệt';}
  pairUpd();
 }
 // 🔗 bộ 2 seri: gộp các seri lẻ (quét trước, mỗi seri thành 1 máy) thành bộ "seri1-seri2"
@@ -1359,7 +1360,7 @@ function bhPFill(){
 $('oBhP').addEventListener('input',()=>bhProds.length&&bhPFill());$('oModel').addEventListener('change',()=>bhProds.length&&bhPFill());
 // gửi YÊU CẦU sang app bảo hành (Kho bên đó duyệt mới ghi vào kho / sổ bảo hành)
 const ksId=(t,sn)=>'ks_'+t+'_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_');
-async function bhSync(u,gone){
+async function bhSync(u,gone,force){
  if(!bhOn())return;const sn=(u.sers&&u.sers[0])||u.serial||u.mac;if(!sn)return;
  const f=await bhInit();if(!f)return;
  const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||[u.type,u.model].filter(Boolean).join(' '),now=new Date().toISOString(),C=f.collection('expenses');
@@ -1370,7 +1371,7 @@ async function bhSync(u,gone){
  const nh=await rd('nhap');
  if(gone){await drop('xuat');await drop('tra');if(nh&&nh.status==='cho')await C.doc(ksId('nhap',sn)).delete();else if(nh&&nh.status==='ok')await send('xoa');return}
  // nhập: chưa gửi, đang chờ (cập nhật MAC), hoặc đã duyệt nhưng MAC / lô đổi → gửi lại
- if(u.serial&&(!nh||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho')))await send('nhap');
+ if(u.serial&&(!nh||force&&nh.status!=='ok'||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho')))await send('nhap');
  if(u.status==='sold'){await drop('tra');const xu=await rd('xuat');
   if(!(xu&&xu.status==='ok'&&xu.customer===(u.customer||'Khách lẻ')&&xu.purchaseDate===u.soldDate))await send('xuat',{customer:u.customer||'Khách lẻ',purchaseDate:u.soldDate||today(),months:+u.bh||0});
   return}
@@ -1387,6 +1388,14 @@ let bhQ=Promise.resolve();const bhRun=(u,g)=>{if(!bhOn())return;bhQ=bhQ.then(()=
  S.putUnit=async u=>{await pu(u);bhRun(u)};
  S.delUnit=async id=>{const u=units.find(x=>x.id===id)||(local?L.units.find(x=>x.id===id):null);await du(id);if(u)bhRun(u,true)};}
 $('bBhT').onclick=()=>{const off=lsGet('khoQA.bhLink')==='off';if(!off&&!confirm('Tắt nối app bảo hành trên điện thoại này? Quét nhập/xuất sẽ không ghi sang app bảo hành nữa.'))return;lsSet('khoQA.bhLink',off?'':'off');bkBar();if(off)ksWatch();if(cur)renderLot();toast(off?'Đã bật nối app bảo hành':'Đã tắt nối app bảo hành')};
+$('bBhSel').onclick=async()=>{if(!cur||!bhOn()||busy)return;const o=cur,us=units.filter(u=>sel.has(u.id));
+ if(!us.length){toast('Tick ô vuông ở seri cần gửi');return}
+ const okA=us.filter(u=>{const v=ksMap.get(bhKey((u.sers&&u.sers[0])||u.serial||u.mac));return v&&v.type==='nhap'&&v.status==='ok'&&(u.mac||'')===(v.mac||'')});
+ if(!confirm(`Gửi ${us.length} seri đã chọn cho Kho Quang Anh Audio duyệt nhập?\n${us.slice(0,8).map(u=>u.serial||u.mac).join(', ')}${us.length>8?'…':''}${okA.length?`\n\n(${okA.length} seri đã được duyệt rồi – sẽ không gửi lại)`:''}${!o.bhProduct?'\n\nLô này chưa chọn tên sản phẩm bên app bảo hành – Kho bên đó sẽ chọn tên khi duyệt.':''}`))return;
+ const B=$('bBhSel');B.disabled=true;let n=0;
+ try{await bhProdsLoad();for(const u of us){if(okA.includes(u))continue;await bhSync(u,false,true);n++;B.textContent=`Đang gửi… ${n}/${us.length-okA.length}`}
+  toast(`✅ Đã gửi ${n} seri của lô ${o.code} – chờ Kho Quang Anh Audio duyệt`);sel.clear();renderUnits()}
+ catch(e){toast('Chưa gửi xong ('+(e&&e.code||'lỗi')+'), bấm lại để gửi tiếp.')}finally{B.disabled=false;mvUpd(mvShown)}};
 $('bBhLot').onclick=async()=>{if(!cur||!bhOn())return;const o=cur;
  if(!o.bhProduct&&!confirm('Lô này chưa chọn tên sản phẩm bên app bảo hành – Kho bên đó sẽ phải chọn tên khi duyệt. Vẫn gửi?'))return;
  const us=await S.lotUnits(o.id);$('bBhLot').disabled=true;toast(`Đang gửi ${us.length} máy sang app bảo hành…`);
