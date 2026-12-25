@@ -202,6 +202,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="fields">
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
+    <div class="fld" id="fA" hidden><span>🔑 Mã kích hoạt <small style="font-weight:400;color:var(--muted)">(ghi cho máy vừa quét – không bắt buộc)</small></span><div class="in2"><input id="sAct" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ mã kích hoạt rồi Enter"><button class="cam" data-cam="sAct" aria-label="Chụp ảnh mã kích hoạt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div><div class="note" id="aTo" style="margin-top:4px"></div></div>
    </div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bClr" style="color:var(--bad);border-color:var(--bad)">🗑 Xoá</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="fix" id="sFix" hidden></div>
@@ -268,7 +269,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 <dialog id="dLot"><form id="fLot">
  <h3 id="dlT">Tạo lô nhập</h3>
  <div class="two"><label>Mã lô<input id="oCode" required maxlength="40"></label><label>Ngày nhập<input id="oDate" type="date" required></label></div>
- <div class="two"><label>Sản phẩm<select id="oType"><option>Đầu karaoke</option><option>Màn hình Tomko</option><option>Tivi WOOLPAD</option><option>Bộ HDMI không dây 1-1</option><option>Khác</option></select></label><label>Model<input id="oModel" maxlength="60" placeholder="VD: 21.5 inch"></label></div>
+ <div class="two"><label>Sản phẩm<select id="oType"><option>Đầu karaoke</option><option>Đầu liền màn</option><option>Màn hình Tomko</option><option>Tivi WOOLPAD</option><option>Bộ HDMI không dây 1-1</option><option>Khác</option></select></label><label>Model<input id="oModel" maxlength="60" placeholder="VD: 21.5 inch"></label></div>
  <div class="two"><label>Số lượng nhập<input id="oQty" type="number" min="0" step="1" inputmode="numeric" required></label><label>Cần quét<select id="oMode"><option value="both">Seri + MAC</option><option value="serial">Chỉ số seri</option><option value="mac">Chỉ MAC</option><option value="set2">Bộ 2 seri (Seri 1 + Seri 2)</option></select></label></div>
  <label id="oTX" hidden>Tên sản phẩm khác<input id="oTypeX" maxlength="60" placeholder="VD: Micro không dây"></label>
  <label>Nhà cung cấp / hãng<input id="oSup" maxlength="80"></label>
@@ -291,6 +292,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <h3 id="edT">✏️ Sửa số seri</h3>
  <label><span id="edL1">Seri 1</span><input id="edS1" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="numeric"></label>
  <label><span id="edL2">Seri 2</span><input id="edS2" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+ <label id="edA" hidden><span>🔑 Mã kích hoạt</span><input id="edS3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Để trống nếu chưa có"></label>
  <p class="note" id="edN"></p><p class="msg" id="edM"></p>
  <div class="foot"><button type="button" class="gh" data-close>Huỷ</button><button type="button" class="pri" id="edGo">💾 Lưu sửa</button></div>
 </form></dialog>
@@ -377,7 +379,7 @@ const S={
  async all(){if(local)return L.units.slice();return (await db.collection('units').limit(3000).get()).docs.map(unitOf)},
  async lotUnits(id){if(local)return L.units.filter(u=>u.lotId===id);return (await db.collection('units').where('lotId','==',id).limit(1000).get()).docs.map(unitOf)}
 };
-const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),bh:+v.bh||0,bhUntil:String(v.bhUntil||''),hist:Array.isArray(v.hist)?v.hist:[],ts:+v.ts||0,gen:+v.gen||0,...(Array.isArray(v.sers)&&v.sers.length?{sers:v.sers.map(String)}:{})}};
+const unitOf=d=>{const v=d.data()||{};return{id:d.id,lotId:String(v.lotId||''),lotCode:String(v.lotCode||''),type:String(v.type||''),model:String(v.model||''),serial:String(v.serial||''),mac:String(v.mac||''),status:v.status==='sold'?'sold':'in',customer:String(v.customer||''),soldDate:String(v.soldDate||''),bh:+v.bh||0,bhUntil:String(v.bhUntil||''),hist:Array.isArray(v.hist)?v.hist:[],ts:+v.ts||0,gen:+v.gen||0,...(v.act?{act:String(v.act)}:{}),...(Array.isArray(v.sers)&&v.sers.length?{sers:v.sers.map(String)}:{})}};
 const lotOf=d=>{const v=d.data()||{};return{id:d.id,code:String(v.code||''),type:String(v.type||''),model:String(v.model||''),date:String(v.date||''),qty:+v.qty||0,mode:['both','serial','mac','set2'].includes(v.mode)?v.mode:'both',sup:String(v.sup||''),note:String(v.note||''),scanned:+v.scanned||0,sold:+v.sold||0,ts:+v.ts||0,lastExport:+v.lastExport||0,exports:Array.isArray(v.exports)?v.exports.slice(-50):[],bhProduct:String(v.bhProduct||'')}};
 const fail=e=>toast(e&&e.code==='permission-denied'?'Chưa đăng nhập kho chung, không lưu được.':e&&e.code==='resource-exhausted'?'Kho chung đã dùng hết lượt hôm nay, thử lại sau.':e&&e.code==='quota_exceeded'?'Dữ liệu đã đầy, hãy xoá bớt lô cũ.':e&&e.code==='invalid_argument'?'Bạn chỉ có quyền xem, không sửa được.':'Chưa lưu được, thử lại nhé.');
 
@@ -395,7 +397,7 @@ function kpis(){
 }
 function renderLots(){
  kpis();
- const ts=[...new Set(['Đầu karaoke','Màn hình Tomko','Tivi WOOLPAD',...lots.map(o=>o.type)])].filter(Boolean),sel=$('lt'),v=sel.value;
+ const ts=[...new Set(['Đầu karaoke','Đầu liền màn','Màn hình Tomko','Tivi WOOLPAD',...lots.map(o=>o.type)])].filter(Boolean),sel=$('lt'),v=sel.value;
  sel.innerHTML='<option value="">Tất cả sản phẩm</option>'+ts.map(t=>`<option>${esc(t)}</option>`).join('');sel.value=v;
  const q=$('lq').value.trim().toLowerCase();
  const rows=lots.filter(o=>(!sel.value||o.type===sel.value)&&(!q||[o.code,o.model,o.sup,o.note,o.type].join(' ').toLowerCase().includes(q))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.ts-a.ts);
@@ -410,7 +412,19 @@ function renderLots(){
 }
 
 /* ---------- render: lot detail ---------- */
-const isScreen=o=>{const t=((o.type||'')+' '+(o.model||'')).toLowerCase();return !/karaoke/.test(t)&&/màn hình|man hinh|tomko|monitor|tivi|woolpad|\btv\b/.test(t)};
+// 🔑 mã kích hoạt: chỉ đầu karaoke / đầu liền màn
+const needAct=o=>!!o&&o.mode!=='set2'&&/karaoke|liền màn|lien man/i.test((o.type||'')+' '+(o.model||''));
+const actTarget=()=>{const id=(pend&&pend.id)||lastId;return (id&&units.find(u=>u.id===id))||pend||null};
+function actTo(){const e=$('aTo');if(!e||!cur||!needAct(cur))return;const u=actTarget();e.innerHTML=u?`Sẽ ghi cho máy <b>#${unitNo(u)}</b> · seri <b>${esc(u.serial||'—')}</b> / MAC <b>${esc(u.mac||'—')}</b>${u.act?` · đang có mã <b>${esc(u.act)}</b> (quét mã mới sẽ thay)`:''}`:'Quét seri / MAC của máy trước, rồi quét mã kích hoạt của máy đó. Hoặc bấm ✏️ Sửa ở từng máy để ghi mã.'}
+async function actScan(raw){const v=String(raw||'').trim().replace(/\s+/g,'').toUpperCase();if(!cur||busy)return;
+ if(!v){(firstField()||$('sSer')).focus();return}
+ const u=actTarget();if(!u){flash('scanBox','sMsg','bad','Chưa có máy để ghi mã kích hoạt – quét seri / MAC của máy trước.');$('sAct').value='';(firstField()||$('sSer')).focus();return}
+ const d=units.find(x=>x.id!==u.id&&String(x.act||'').toUpperCase()===v);if(d){flash('scanBox','sMsg','bad',`Trùng! Mã kích hoạt ${v} đã ghi cho máy #${unitNo(d)} (${d.serial||d.mac}). Không lưu.`);$('sAct').select();return}
+ busy=true;try{const nu={...u,act:v,hist:addH(u,{k:'sua',note:`Mã kích hoạt: ${u.act?u.act+' → ':''}${v}`})};await S.putUnit(nu);if(pend&&pend.id===u.id)pend=nu;
+  flash('scanBox','sMsg','ok',`🔑 Đã ghi mã kích hoạt ${v} cho máy #${unitNo(nu)} (${nu.serial||'—'} / ${nu.mac||'—'})${pend?' – quét tiếp tem '+(pend.serial?'MAC':'seri'):' – quét seri máy tiếp theo'}`);$('sAct').value='';
+ }catch(e){fail(e)}finally{busy=false;renderUnits();actTo();showFields()}}
+$('sAct').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();actScan($('sAct').value)});$('sAct').addEventListener('focus',()=>{$('sAct').select();actTo()});
+const isScreen=o=>{const t=((o.type||'')+' '+(o.model||'')).toLowerCase();return !/karaoke|đầu|liền màn|lien man/.test(t)&&/màn hình|man hinh|tomko|monitor|tivi|woolpad|\btv\b/.test(t)};
 function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;
  // lô HDMI 1-1 tạo trước (kiểu chỉ seri) → tự chuyển sang Bộ 2 seri (2 dòng quét)
@@ -437,7 +451,7 @@ function renderLot(){$('bBhLot').hidden=!bhOn();
  $('dMeta').textContent=[cur.model,'Nhập '+fDate(cur.date),cur.qty+' máy',cur.sup,cur.note].filter(Boolean).join(' · ');
  const ex=cur.exports||[],le=ex[ex.length-1];
  $('dExp').textContent=le?`📄 Đã xuất Excel ${ex.length} lần · gần nhất ${fTime(le.at)} (${le.n} máy) · ${le.file}`:'📄 Chưa xuất file Excel cho lô này';
- $('fS').hidden=cur.mode==='mac';$('fM').hidden=cur.mode==='serial';$('gBox').hidden=cur.mode==='mac'||cur.mode==='set2';{const t2=cur.mode==='set2';$('fS').querySelector('span').textContent=t2?'① Seri 1 (đầu phát)':cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';$('fM').querySelector('span').textContent=t2?'② Seri 2 (đầu thu)':'Số MAC (tem trắng)';$('sMac').placeholder=t2?'Quét hoặc gõ Seri 2':'Quét hoặc gõ MAC';$('sMac').setAttribute('inputmode',t2?'numeric':'text');if(t2){$('sSer').placeholder='Quét hoặc gõ Seri 1';$('sHint').innerHTML='<b>Bộ 2 seri:</b> quét <b>Seri 1</b> rồi quét <b>Seri 2</b> – đủ 2 seri là bộ được lưu ngay. Seri trùng (đã có / đã bán) sẽ báo và không lưu.'}}$('gHow').hidden=cur.mode!=='both';
+ $('fS').hidden=cur.mode==='mac';$('fM').hidden=cur.mode==='serial';$('fA').hidden=!needAct(cur);actTo();$('gBox').hidden=cur.mode==='mac'||cur.mode==='set2';{const t2=cur.mode==='set2';$('fS').querySelector('span').textContent=t2?'① Seri 1 (đầu phát)':cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';$('fM').querySelector('span').textContent=t2?'② Seri 2 (đầu thu)':'Số MAC (tem trắng)';$('sMac').placeholder=t2?'Quét hoặc gõ Seri 2':'Quét hoặc gõ MAC';$('sMac').setAttribute('inputmode',t2?'numeric':'text');if(t2){$('sSer').placeholder='Quét hoặc gõ Seri 1';$('sHint').innerHTML='<b>Bộ 2 seri:</b> quét <b>Seri 1</b> rồi quét <b>Seri 2</b> – đủ 2 seri là bộ được lưu ngay. Seri trùng (đã có / đã bán) sẽ báo và không lưu.'}}$('gHow').hidden=cur.mode!=='both';
  renderUnits();
 }
 function nextSer(v){
@@ -473,7 +487,7 @@ function renderUnits(){updNext();renderOrd();
  $('pBar').style.width=Math.min(100,n/Math.max(cur.qty,1)*100)+'%';$('gN').placeholder='VD: '+(cur.qty>n?cur.qty-n:10);
  const q=$('uq').value.trim().toUpperCase(),st=$('us').value;
  const list=units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>({...u,no:i+1})).filter(u=>(!st||u.status===st)&&(!q||u.serial.includes(q)||u.mac.includes(q)||hex(u.mac).includes(hex(q)||'§'))).reverse();
- $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"${sel.has(u.id)?' class="selr"':''}><td><label class="ck"><input type="checkbox" data-ck${sel.has(u.id)?' checked':''}> ${u.no}</label></td>${u.sers&&u.sers.length>1?`<td class="c">① ${esc(u.sers[0])}</td><td class="c">② ${esc(u.sers.slice(1).join(' · '))}</td><td class="c">${esc('Bộ '+u.serial)}</td>`:`<td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'&&cur.mode!=='set2'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>`}
+ $('units').innerHTML=list.length?list.map(u=>`<tr data-u="${esc(u.id)}"${sel.has(u.id)?' class="selr"':''}><td><label class="ck"><input type="checkbox" data-ck${sel.has(u.id)?' checked':''}> ${u.no}</label></td>${u.sers&&u.sers.length>1?`<td class="c">① ${esc(u.sers[0])}</td><td class="c">② ${esc(u.sers.slice(1).join(' · '))}</td><td class="c">${esc('Bộ '+u.serial)}</td>`:`<td class="c">${u.serial?esc(u.serial):(cur.mode!=='mac'?'<span class="miss">chưa quét</span>':'')}${u.act?`<div class="meta">🔑 ${esc(u.act)}</div>`:needAct(cur)&&u.status!=='sold'&&(u.serial||u.mac)?'<div class="meta" style="color:#b45309">🔑 chưa có mã</div>':''}</td><td class="c">${u.mac?esc(u.mac):(cur.mode!=='serial'&&cur.mode!=='set2'?'<span class="miss">chưa quét</span>':'')}</td><td class="c">${esc((u.serial||'—')+' / '+(u.mac||'—'))}</td>`}
   <td><span class="st ${u.status}">${u.status==='sold'?'Đã xuất':'Trong kho'}</span>${ksTag(u)}${u.status==='sold'?`<div class="meta">${esc(u.customer)} · mua ${fDate(u.soldDate)}<br>${esc(bhText(u))}</div>`:''}</td>
   <td class="meta">${fTime(u.ts)}</td><td>${cur.mode==='both'&&(!u.serial||!u.mac)&&u.status!=='sold'?`<button class="mini go${pend&&pend.id===u.id?' on':''}" data-a="cont">${pend&&pend.id===u.id?'⏳ Đang chờ ':'▶ Quét tiếp '}${u.serial?'MAC':'seri'}</button> `:''}<button class="mini" data-a="${u.status==='sold'?'unsell':'sell'}">${u.status==='sold'?'Nhập lại':'Xuất'}</button> <button class="mini" data-a="edit">✏️ Sửa</button> <button class="mini x" data-a="del">Xoá</button></td></tr>`).join('')
   :`<tr><td colspan="7" class="note">${n?'Không có máy nào khớp.':'Chưa quét máy nào trong lô này.'}</td></tr>`;
@@ -490,7 +504,7 @@ function mvUpd(list){
  $('ckAll').checked=mvShown.length>0&&mvShown.every(u=>sel.has(u.id));
  $('bMove').disabled=!sel.size||!$('mvTo').value;
  {const B=$('bBhSel');B.hidden=!bhOn();B.disabled=!sel.size;B.textContent=sel.size?`🔗 Gửi ${sel.size} seri đã chọn cho Kho Quang Anh Audio duyệt`:'🔗 Tick ô vuông ở seri cần gửi Kho Quang Anh Audio duyệt';}
- pairUpd();
+ pairUpd();actTo();
 }
 // 🔗 bộ 2 seri: gộp các seri lẻ (quét trước, mỗi seri thành 1 máy) thành bộ "seri1-seri2"
 const loneOf=()=>units.filter(u=>!(u.sers&&u.sers.length)&&u.serial&&!/-/.test(u.serial)&&!u.mac&&u.status!=='sold');
@@ -690,6 +704,7 @@ function openEd(u){edU=u;const o=lots.find(x=>x.id===u.lotId)||cur,set=isSetLot(
  $('edL1').textContent=set?'① Seri 1 (đầu phát)':'Số seri';$('edL2').textContent=set?'② Seri 2 (đầu thu) – để trống nếu chỉ có 1 seri':'Số MAC';
  $('edS1').value=p[0]||'';$('edS2').value=set?(p[1]||''):(u.mac||'');$('edS2').setAttribute('inputmode',set?'numeric':'text');
  $('edN').textContent=set?'Sửa riêng từng seri. Seri 2 trùng 1 seri lẻ trong lô này thì app tự gộp seri lẻ đó vào bộ.':'';$('edM').textContent='';$('edM').className='msg';
+ {const na=needAct(o)||!!u.act;$('edA').hidden=!na;$('edS3').value=u.act||''}
  $('dEd').showModal();setTimeout(()=>$('edS1').focus(),50)}
 $('edS1').addEventListener('keydown',e=>{if(e.key==='Enter'||e.keyCode===13){e.preventDefault();$('edS2').focus()}});$('edS2').addEventListener('keydown',e=>{if(e.key==='Enter'||e.keyCode===13){e.preventDefault();$('edGo').click()}});
 $('edGo').onclick=async()=>{const u=edU;if(!u||busy)return;const o=lots.find(x=>x.id===u.lotId)||cur,set=isSetLot(o),M=$('edM');
@@ -701,8 +716,11 @@ $('edGo').onclick=async()=>{const u=edU;if(!u||busy)return;const o=lots.find(x=>
   for(const x of[s1,s2].filter(Boolean)){const d=await dupOf(x,'',u.id);if(!d)continue;if(set&&lone(d)){absorb.push(d);continue}
    return bad(`Seri ${x} đã có ở ${d.lotId===u.lotId?'lô này':'lô '+d.lotCode} (${d.serial})${d.status==='sold'?' – đã bán cho '+(d.customer||'khách lẻ'):''}.`)}
   if(mac){const d=await dupOf('',mac,u.id);if(d)return bad(`MAC ${mac} đã có ở máy ${d.serial||d.mac} (lô ${d.lotCode}).`)}
+  const act=$('edA').hidden?(u.act||''):$('edS3').value.trim().replace(/\s+/g,'').toUpperCase();
+  if(act){const da=units.find(x=>x.id!==u.id&&String(x.act||'').toUpperCase()===act);if(da)return bad(`Mã kích hoạt ${act} đã ghi cho máy ${da.serial||da.mac}.`)}
   const old=u.serial||u.mac,nv=set&&s2?s1+'-'+s2:s1;
-  const nu={...u,serial:nv,mac:set?(u.mac||''):mac,hist:addH(u,{k:'sua',note:`Sửa ${old||'—'} → ${nv||mac}${absorb.length?' (gộp seri lẻ '+absorb.map(d=>d.serial).join(', ')+')':''}`})};
+  const nu={...u,serial:nv,mac:set?(u.mac||''):mac,hist:addH(u,{k:'sua',note:`Sửa ${old||'—'} → ${nv||mac}${act!==(u.act||'')?' · mã kích hoạt '+(act||'(xoá)'):''}${absorb.length?' (gộp seri lẻ '+absorb.map(d=>d.serial).join(', ')+')':''}`})};
+  if(act)nu.act=act;else delete nu.act;
   if(set&&s2)nu.sers=[s1,s2];else delete nu.sers;nu.id=keyOf(nu);
   for(const d of absorb)await S.delUnit(d.id);if(nu.id!==u.id)await S.delUnit(u.id);await S.putUnit(nu);recount(u.lotId);
   $('dEd').close();toast(`✅ Đã sửa: ${nv}${absorb.length?' (đã gộp '+absorb.length+' seri lẻ)':''}`);
@@ -910,6 +928,7 @@ async function handleLive(txt){
  if(liveBusy||!live)return false;liveBusy=true;
  try{const t=live.target;
   if(t==='fCode'){$('fCode').value=txt;stopLive();doFind();return true}
+  if(t==='sAct'){stopLive();await actScan(txt);return true}
   if(t==='xCode'){$('xCode').value=txt;await sellScan();lvMsg('xMsg');lvState();return true}
   await scanIn(txt,'cam');lvMsg('sMsg');
   lvState();return true;
@@ -983,10 +1002,10 @@ $('bXlsAll').onclick=async()=>{
    ws.columns=[6,16,20,30,12,24,12,11,12,17].map(width=>({width}));
    ws.mergeCells('A1:J1');const h=ws.getCell('A1');h.value=`LÔ ${o.code} – ${o.type}${o.model?' '+o.model:''}`;h.font={bold:true,size:14,color:{argb:'FFFFFFFF'}};h.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};h.alignment={horizontal:'center'};
    ws.mergeCells('A2:J2');ws.getCell('A2').value=`Ngày nhập ${fDate(o.date)}${o.sup?' · NCC '+o.sup:''} · đã quét ${us.length}/${o.qty} máy · đã xuất ${sold}`;ws.getCell('A2').alignment={horizontal:'center'};
-   ws.getRow(4).values=['STT','Số seri','Số MAC','Seri / MAC (gộp)','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Thời gian quét'];hdr(ws.getRow(4));
-   us.forEach((u,j)=>{const row=ws.getRow(5+j);row.values=[j+1,u.serial||'',u.mac||'',(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer||'',u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.status==='sold'&&u.bh?fDate(u.bhUntil):'',stamp(u.ts)];
+   ws.getRow(4).values=['STT','Số seri','Số MAC','Seri / MAC (gộp)','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Thời gian quét','Mã kích hoạt'];hdr(ws.getRow(4));
+   us.forEach((u,j)=>{const row=ws.getRow(5+j);row.values=[j+1,u.serial||'',u.mac||'',(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer||'',u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.status==='sold'&&u.bh?fDate(u.bhUntil):'',stamp(u.ts),u.act||''];
     [2,3,4].forEach(k=>row.getCell(k).font={name:'Consolas',bold:true});if(u.status==='sold')row.getCell(5).font={color:{argb:'FF0F8A4B'},bold:true}});
-   ws.views=[{state:'frozen',ySplit:4}];if(us.length)ws.autoFilter={from:{row:4,column:1},to:{row:4+us.length,column:10}};
+   ws.views=[{state:'frozen',ySplit:4}];if(us.length)ws.autoFilter={from:{row:4,column:1},to:{row:4+us.length,column:11}};
   }
   sum.getRow(r).values=['','TỔNG','','','','',...T];sum.getRow(r).font={bold:true};sum.views=[{state:'frozen',ySplit:4}];
   const name='Kho-Quang-Anh_tat-ca-lo_'+vnDate(today())+'.xlsx';
@@ -1106,7 +1125,7 @@ $('camFile').addEventListener('change',async()=>{
   const list=cur.mode==='serial'?[others[0]||codes[0]]:cur.mode==='mac'?[macs[0]||codes[0]]:[...others.slice(0,1),...macs.slice(0,1)];
   if(!list.length)list.push(codes[0]);
   for(const c of list)await scanIn(c,list.length===1?t:'photo');
- }else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
+ }else if(t==='sAct'){actScan(codes[0])}else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
 });
 
 /* ---------- lot dialog ---------- */
@@ -1119,7 +1138,7 @@ function openLotForm(o){
  $('oModel').value=o?.model||'';$('oQty').value=o?o.qty:'';$('oMode').value=o?.mode||'both';$('oSup').value=o?.sup||'';$('oNote').value=o?.note||'';$('oBhP').value=o?.bhProduct||'';bhProdsLoad();
  $('oDel').hidden=!o;$('oDel').dataset.sure='';$('oDel').textContent='Xoá lô';$('dLot').showModal();
 }
-const TYPE_MODE={'Đầu karaoke':'both','Màn hình Tomko':'serial','Tivi WOOLPAD':'serial','Bộ HDMI không dây 1-1':'set2'};
+const TYPE_MODE={'Đầu karaoke':'both','Đầu liền màn':'both','Màn hình Tomko':'serial','Tivi WOOLPAD':'serial','Bộ HDMI không dây 1-1':'set2'};
 $('oType').addEventListener('change',()=>{const t=$('oType').value;$('oTX').hidden=t!=='Khác';if(t==='Khác')$('oTypeX').focus();
  $('oMode').value=TYPE_MODE[t]||(t==='Khác'?'serial':'serial')});
 $('fLot').addEventListener('submit',async e=>{
@@ -1151,7 +1170,7 @@ $('lq').oninput=renderLots;$('lt').onchange=renderLots;
 /* ---------- csv / text ---------- */
 $('bCsv').onclick=()=>{
  const c=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Seri / MAC','Trạng thái','Khách hàng','Ngày xuất']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate]));
+ const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Seri / MAC','Trạng thái','Khách hàng','Ngày xuất','Mã kích hoạt']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate,u.act||'']));
  $('dtT').textContent='CSV lô '+cur.code+' (dán vào Excel / Google Sheets)';$('dtB').textContent=rows.map(r=>r.map(c).join(',')).join('\n');$('dText').showModal();
 };
 $('dtC').onclick=async()=>{try{await navigator.clipboard.writeText($('dtB').textContent);$('dtC').textContent='Đã sao chép'}catch(e){$('dtC').textContent='Bôi đen để chép'}setTimeout(()=>$('dtC').textContent='Sao chép',1800)};
@@ -1194,8 +1213,8 @@ async function lotBlob(lot,list,since,k){
  const isNew=u=>u.ts>since;
  const nNew=rows.filter(isNew).length,sold=rows.filter(u=>u.status==='sold').length;
  const info=[['Sản phẩm',lot.type],['Model',lot.model||'—'],['Ngày nhập',fDate(lot.date)],['Mã lô',lot.code],['Nhà cung cấp',lot.sup||'—'],['Số lượng lô',lot.qty],['Đã quét',rows.length],['Còn thiếu',Math.max(0,lot.qty-rows.length)],['Đã xuất bán',sold],['Mới nhập lần này',nNew],['Lần xuất file',k]];
- const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Seri / MAC (gộp)'];
- const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'',(u.serial||'—')+' / '+(u.mac||'—')]);
+ const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Seri / MAC (gộp)','Mã kích hoạt'];
+ const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'',(u.serial||'—')+' / '+(u.mac||'—'),u.act||'']);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt=[[`PHIẾU NHẬP KHO – ${lot.type} ${lot.model||''}`],...info,[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
@@ -1254,8 +1273,8 @@ function renderSlips(){
 }
 async function slipBlob(sl){
  const sum={};for(const it of sl.items){const k=it.type+(it.model?' – '+it.model:'');sum[k]=(sum[k]||0)+1}
- const head=['STT','Sản phẩm','Model','Số seri','Địa chỉ MAC','Ngày mua','Bảo hành','Hết hạn BH','Lô nhập','Ngày nhập'];
- const data=sl.items.map((it,i)=>[i+1,it.type,it.model,it.serial,it.mac,fDate(it.soldDate||sl.date),it.bh?it.bh+' tháng':'Không BH',it.bhUntil?fDate(it.bhUntil):'',it.lotCode,fDate(it.lotDate)]);
+ const head=['STT','Sản phẩm','Model','Số seri','Địa chỉ MAC','Ngày mua','Bảo hành','Hết hạn BH','Lô nhập','Ngày nhập','Mã kích hoạt'];
+ const data=sl.items.map((it,i)=>[i+1,it.type,it.model,it.serial,it.mac,fDate(it.soldDate||sl.date),it.bh?it.bh+' tháng':'Không BH',it.bhUntil?fDate(it.bhUntil):'',it.lotCode,fDate(it.lotDate),it.act||(units.find(x=>x.serial&&x.serial===it.serial)||{}).act||'']);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const txt=[['PHIẾU XUẤT KHO '+sl.code],['Khách hàng',sl.customer],['Ngày mua',fDate(sl.date)],[],head,...data].map(r=>r.map(c).join(',')).join('\r\n');
@@ -1365,14 +1384,14 @@ async function bhSync(u,gone,force){
  const f=await bhInit();if(!f){if(force){const e=new Error('noconn');e.code=bhErr||'chưa kết nối';throw e}return 'noconn'}
  const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||[u.type,u.model].filter(Boolean).join(' '),now=new Date().toISOString(),C=f.collection('expenses');
  const rd=async t=>{const d=await C.doc(ksId(t,sn)).get();return d.exists?d.data():null};
- const base={kind:'ksreq',serial:sn,...(u.sers&&u.sers.length>1?{subs:u.sers.slice(1)}:{}),mac:u.mac||'',lot:u.lotCode||'',product:prod,status:'cho',at:now,date:today(),amount:0,by:BH_BY,src:'khoseri'};
+ const base={kind:'ksreq',serial:sn,...(u.sers&&u.sers.length>1?{subs:u.sers.slice(1)}:{}),mac:u.mac||'',...(u.act?{act:u.act}:{}),lot:u.lotCode||'',product:prod,status:'cho',at:now,date:today(),amount:0,by:BH_BY,src:'khoseri'};
  const send=(t,extra)=>C.doc(ksId(t,sn)).set({...base,type:t,...(extra||{})});
  const drop=async t=>{const v=await rd(t);if(v&&v.status==='cho')await C.doc(ksId(t,sn)).delete();return v};
  const nh=await rd('nhap');
  if(gone){await drop('xuat');await drop('tra');if(nh&&nh.status==='cho')await C.doc(ksId('nhap',sn)).delete();else if(nh&&nh.status==='ok')await send('xoa');return}
  // nhập: chưa gửi, đang chờ (cập nhật MAC), hoặc đã duyệt nhưng MAC / lô đổi → gửi lại
  let res=!u.serial?'nosn':nh&&nh.status==='ok'?'ok':nh&&nh.status==='cho'?'cho':'none';
- if(u.serial&&(!nh||force&&nh.status!=='ok'||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho'))){await send('nhap');res='sent'}
+ if(u.serial&&(!nh||force&&nh.status!=='ok'||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.act||'')!==(nh.act||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho'))){await send('nhap');res='sent'}
  if(force&&res==='sent'){const chk=await rd('nhap');if(!chk||chk.status!=='cho'){const e=new Error('notsaved');e.code='chưa lưu được';throw e}}
  if(u.status==='sold'){await drop('tra');const xu=await rd('xuat');
   if(!(xu&&xu.status==='ok'&&xu.customer===(u.customer||'Khách lẻ')&&xu.purchaseDate===u.soldDate))await send('xuat',{customer:u.customer||'Khách lẻ',purchaseDate:u.soldDate||today(),months:+u.bh||0});
