@@ -1361,8 +1361,8 @@ $('oBhP').addEventListener('input',()=>bhProds.length&&bhPFill());$('oModel').ad
 // gửi YÊU CẦU sang app bảo hành (Kho bên đó duyệt mới ghi vào kho / sổ bảo hành)
 const ksId=(t,sn)=>'ks_'+t+'_'+bhKey(sn).replace(/[^A-Z0-9_-]/g,'_');
 async function bhSync(u,gone,force){
- if(!bhOn())return;const sn=(u.sers&&u.sers[0])||u.serial||u.mac;if(!sn)return;
- const f=await bhInit();if(!f)return;
+ if(!bhOn())return 'off';const sn=(u.sers&&u.sers[0])||u.serial||u.mac;if(!sn)return 'nosn';
+ const f=await bhInit();if(!f){if(force){const e=new Error('noconn');e.code=bhErr||'chưa kết nối';throw e}return 'noconn'}
  const lot=lots.find(o=>o.id===u.lotId)||{},prod=lot.bhProduct||[u.type,u.model].filter(Boolean).join(' '),now=new Date().toISOString(),C=f.collection('expenses');
  const rd=async t=>{const d=await C.doc(ksId(t,sn)).get();return d.exists?d.data():null};
  const base={kind:'ksreq',serial:sn,...(u.sers&&u.sers.length>1?{subs:u.sers.slice(1)}:{}),mac:u.mac||'',lot:u.lotCode||'',product:prod,status:'cho',at:now,date:today(),amount:0,by:BH_BY,src:'khoseri'};
@@ -1371,12 +1371,14 @@ async function bhSync(u,gone,force){
  const nh=await rd('nhap');
  if(gone){await drop('xuat');await drop('tra');if(nh&&nh.status==='cho')await C.doc(ksId('nhap',sn)).delete();else if(nh&&nh.status==='ok')await send('xoa');return}
  // nhập: chưa gửi, đang chờ (cập nhật MAC), hoặc đã duyệt nhưng MAC / lô đổi → gửi lại
- if(u.serial&&(!nh||force&&nh.status!=='ok'||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho')))await send('nhap');
+ let res=!u.serial?'nosn':nh&&nh.status==='ok'?'ok':nh&&nh.status==='cho'?'cho':'none';
+ if(u.serial&&(!nh||force&&nh.status!=='ok'||(nh.status!=='tu_choi'&&((u.mac||'')!==(nh.mac||'')||(u.lotCode||'')!==(nh.lot||''))||nh.product!==prod&&nh.status==='cho'))){await send('nhap');res='sent'}
+ if(force&&res==='sent'){const chk=await rd('nhap');if(!chk||chk.status!=='cho'){const e=new Error('notsaved');e.code='chưa lưu được';throw e}}
  if(u.status==='sold'){await drop('tra');const xu=await rd('xuat');
   if(!(xu&&xu.status==='ok'&&xu.customer===(u.customer||'Khách lẻ')&&xu.purchaseDate===u.soldDate))await send('xuat',{customer:u.customer||'Khách lẻ',purchaseDate:u.soldDate||today(),months:+u.bh||0});
-  return}
+  return res}
  const xu=await drop('xuat');if(xu&&xu.status==='ok'){const tr=await rd('tra');if(!tr||tr.status!=='cho')await send('tra')}
-}
+ return res}
 // trạng thái duyệt bên app bảo hành → hiện ở từng máy
 let ksMap=new Map(),ksUn=null;
 async function ksWatch(){if(ksUn||!bhOn())return;const f=await bhInit();if(!f)return;
@@ -1392,10 +1394,12 @@ $('bBhSel').onclick=async()=>{if(!cur||!bhOn()||busy)return;const o=cur,us=units
  if(!us.length){toast('Tick ô vuông ở seri cần gửi');return}
  const okA=us.filter(u=>{const v=ksMap.get(bhKey((u.sers&&u.sers[0])||u.serial||u.mac));return v&&v.type==='nhap'&&v.status==='ok'&&(u.mac||'')===(v.mac||'')});
  if(!confirm(`Gửi ${us.length} seri đã chọn cho Kho Quang Anh Audio duyệt nhập?\n${us.slice(0,8).map(u=>u.serial||u.mac).join(', ')}${us.length>8?'…':''}${okA.length?`\n\n(${okA.length} seri đã được duyệt rồi – sẽ không gửi lại)`:''}${!o.bhProduct?'\n\nLô này chưa chọn tên sản phẩm bên app bảo hành – Kho bên đó sẽ chọn tên khi duyệt.':''}`))return;
- const B=$('bBhSel');B.disabled=true;let n=0;
- try{await bhProdsLoad();for(const u of us){if(okA.includes(u))continue;await bhSync(u,false,true);n++;B.textContent=`Đang gửi… ${n}/${us.length-okA.length}`}
-  toast(`✅ Đã gửi ${n} seri của lô ${o.code} – chờ Kho Quang Anh Audio duyệt`);sel.clear();renderUnits()}
- catch(e){toast('Chưa gửi xong ('+(e&&e.code||'lỗi')+'), bấm lại để gửi tiếp.')}finally{B.disabled=false;mvUpd(mvShown)}};
+ const B=$('bBhSel');B.disabled=true;let n=0;const C={sent:[],ok:[],cho:[],nosn:[]};
+ try{await bhProdsLoad();for(const u of us){if(okA.includes(u)){C.ok.push(u.serial||u.mac);continue}const r=await bhSync(u,false,true);(C[r]||C.cho).push(u.serial||u.mac);n++;B.textContent=`Đang gửi… ${n}/${us.length-okA.length}`}
+  const sold=us.filter(u=>u.status==='sold');
+  const msg=[C.sent.length?`✅ Đã gửi ${C.sent.length} seri sang Kho Quang Anh Audio – chờ duyệt nhập`:'⚠️ Chưa gửi seri nào',C.ok.length?`${C.ok.length} seri ĐÃ ĐƯỢC DUYỆT từ trước (đã có trong kho bên app bảo hành, không cần gửi lại): ${C.ok.slice(0,5).join(', ')}${C.ok.length>5?'…':''}`:'',C.nosn.length?`${C.nosn.length} máy chưa có số seri nên không gửi được`:'',sold.length?`(${sold.length} máy đã xuất bán)`:''].filter(Boolean).join(' · ');
+  flash('scanBox','sMsg',C.sent.length?'ok':'warn',msg);toast(msg.split(' · ')[0]);$('scanBox').scrollIntoView({behavior:'smooth',block:'start'});sel.clear();renderUnits()}
+ catch(e){flash('scanBox','sMsg','bad','❌ Chưa gửi được sang Kho Quang Anh Audio ('+(e&&e.code||'lỗi')+'). Kiểm tra mạng rồi bấm gửi lại.');toast('❌ Chưa gửi được ('+(e&&e.code||'lỗi')+')')}finally{B.disabled=false;mvUpd(mvShown)}};
 $('bBhLot').onclick=async()=>{if(!cur||!bhOn())return;const o=cur;
  if(!o.bhProduct&&!confirm('Lô này chưa chọn tên sản phẩm bên app bảo hành – Kho bên đó sẽ phải chọn tên khi duyệt. Vẫn gửi?'))return;
  const us=await S.lotUnits(o.id);$('bBhLot').disabled=true;toast(`Đang gửi ${us.length} máy sang app bảo hành…`);
