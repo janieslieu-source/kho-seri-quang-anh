@@ -410,10 +410,13 @@ function renderLots(){
 }
 
 /* ---------- render: lot detail ---------- */
+const isScreen=o=>{const t=((o.type||'')+' '+(o.model||'')).toLowerCase();return !/karaoke/.test(t)&&/màn hình|man hinh|tomko|monitor|tivi|woolpad|\btv\b/.test(t)};
 function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;
  // lô HDMI 1-1 tạo trước (kiểu chỉ seri) → tự chuyển sang Bộ 2 seri (2 dòng quét)
  if(cur.mode==='serial'&&(TYPE_MODE[cur.type]==='set2'||/hdmi/i.test((cur.type||'')+' '+(cur.model||'')))){cur={...cur,mode:'set2'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô HDMI đã chuyển sang quét Bộ 2 seri: Seri 1 + Seri 2'),400)}
+ // màn hình / tivi: chỉ cần số seri, không kèm MAC (chỉ đầu karaoke mới cần MAC)
+ if(cur.mode==='both'&&isScreen(cur)){cur={...cur,mode:'serial'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô màn hình: chỉ quét số seri, không cần MAC'),400)}
  sel.clear();sessNew=0;pend=null;lastId='';hideFix();
  $('fS').querySelector('span').textContent=cur.type==='Đầu karaoke'?'Số seri (tem vàng)':'Số seri';if(!$('sHint')._d)$('sHint')._d=$('sHint').innerHTML;$('sHint').innerHTML=cur.mode==='serial'?'<b>Quét tới đâu lưu tới đó:</b> quét hoặc gõ số seri rồi bấm Enter là máy được lưu ngay. Seri viết tay (VD 39139-140) thì gõ tay; sau máy đầu tiên, bấm nút số gợi ý để lưu máy tiếp theo.':$('sHint')._d;
  $('sSer').placeholder=cur.mode==='serial'?'Quét hoặc gõ seri rồi bấm Enter':'Quét hoặc gõ seri';
@@ -1097,9 +1100,9 @@ function openLotForm(o){
  $('oModel').value=o?.model||'';$('oQty').value=o?o.qty:'';$('oMode').value=o?.mode||'both';$('oSup').value=o?.sup||'';$('oNote').value=o?.note||'';$('oBhP').value=o?.bhProduct||'';bhProdsLoad();
  $('oDel').hidden=!o;$('oDel').dataset.sure='';$('oDel').textContent='Xoá lô';$('dLot').showModal();
 }
-const TYPE_MODE={'Bộ HDMI không dây 1-1':'set2'};
+const TYPE_MODE={'Đầu karaoke':'both','Màn hình Tomko':'serial','Tivi WOOLPAD':'serial','Bộ HDMI không dây 1-1':'set2'};
 $('oType').addEventListener('change',()=>{const t=$('oType').value;$('oTX').hidden=t!=='Khác';if(t==='Khác')$('oTypeX').focus();
- $('oMode').value=TYPE_MODE[t]||(t==='Khác'?$('oMode').value:'both')});
+ $('oMode').value=TYPE_MODE[t]||(t==='Khác'?'serial':'serial')});
 $('fLot').addEventListener('submit',async e=>{
  e.preventDefault();
  const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value==='Khác'&&$('oTypeX').value.trim()?$('oTypeX').value.trim():$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim(),bhProduct:$('oBhP').value.trim()};
