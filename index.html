@@ -538,6 +538,13 @@ function showFix(d){
  const h=`<button class="gh" data-fix="move">🔁 Chuyển máy này sang lô ${esc(cur.code)}</button><button class="gh" data-fix="open">Mở lô ${esc(d.lotCode)}</button>`;
  for(const id of['sFix','lvFix']){const e=$(id);e.innerHTML=h;e.hidden=false;e._d=d}
 }
+async function moveAllHere(list){
+ if(!cur||busy||!list.length)return;if(!confirm(`Chuyển ${list.length} máy về lô ${cur.code}?\n${list.slice(0,10).map(d=>d.serial+' (từ lô '+d.lotCode+')').join('\n')}${list.length>10?'\n…':''}`))return;
+ busy=true;let ok=0;const from=new Set();
+ try{for(const d of list){const nu={...d,...(!d.mac?{gen:1}:{}),lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,ts:Date.now()+ok,hist:addH(d,{k:'chuyen',from:d.lotCode,lot:cur.code})};await S.putUnit(nu);from.add(d.lotId);ok++}
+  for(const f of from)if(lots.find(o=>o.id===f))recount(f);recount(cur.id);hideFix();
+  flash('scanBox','sMsg','ok',`🔁 Đã chuyển ${ok} máy về lô ${cur.code}${cur.mode==='both'?' – giờ quét MAC từng máy theo thứ tự seri':''}`);
+ }catch(e){fail(e)}finally{busy=false;renderUnits();if(typeof showFields==='function')showFields()}}
 async function moveHere(d){
  if(!cur||busy)return;busy=true;
  try{const nu={...d,lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,ts:Date.now(),hist:addH(d,{k:'chuyen',from:d.lotCode,lot:cur.code})};
@@ -548,6 +555,8 @@ async function moveHere(d){
  }catch(e){fail(e)}finally{busy=false}
 }
 for(const id of['sFix','lvFix'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-fix]');if(!b)return;const d=$(id)._d;if(!d)return;
+ if(b.dataset.fix==='moveall'){moveAllHere($(id)._all||[d]);return}
+ if(b.dataset.fix==='open'&&!lots.find(o=>o.id===d.lotId)){toast('Lô '+(d.lotCode||'')+' đã bị xoá – bấm "Chuyển … về lô này" để lấy máy về');return}
  if(b.dataset.fix==='move')moveHere(d);else{hideFix();if(live)stopLive();openLot(d.lotId)}});
 const isBoard=v=>/^\d{2}[A-Z]{2}\d{2}[A-Z]{2}\d{2,}$/.test(String(v||'').toUpperCase().replace(/\s+/g,''));
 const serOk=v=>{const h=nSer(v);if(!h||isBoard(h))return false;if(cur.type==='Đầu karaoke')return /^\d{8}$/.test(h);return serLike(h)||!macOk(v)};
@@ -651,14 +660,23 @@ $('gGo').onclick=async()=>{if(!cur||busy)return;
  if(n<1||n>500){flash('scanBox','sMsg','bad','Nhập số lượng máy (1 – 500)');$('gN').focus();return}
  const last=genSer(st,n-1);
  if(!confirm(`Tạo ${n} máy cho lô ${cur.code}?\nSeri ${st} → ${last}`+(cur.mode==='both'?'\n\nSau đó quét MAC lần lượt từng máy theo thứ tự seri.':'')))return;
- busy=true;$('gGo').disabled=true;const dup=[],sold=[];let add=0;const t0=Date.now();
+ busy=true;$('gGo').disabled=true;hideFix();const dup=[],sold=[],dupR=[];let add=0;const t0=Date.now();
  try{for(let i=0;i<n;i++){const ser=genSer(st,i);
    if(i%5===0){$('sMsg').className='msg';$('sMsg').textContent=`Đang tạo… ${i}/${n}`}
-   const d=await dupOf(ser,'','');if(d){(d.status==='sold'?sold:dup).push(ser);continue}
+   const d=await dupOf(ser,'','');if(d){(d.status==='sold'?sold:dup).push(ser);if(d.status!=='sold')dupR.push(d);continue}
    const u={lotId:cur.id,lotCode:cur.code,type:cur.type,model:cur.model,serial:ser,mac:'',status:'in',customer:'',soldDate:'',ts:t0+i,gen:1,hist:[{k:'nhap',at:Date.now(),lot:cur.code,lotDate:cur.date,sup:cur.sup||''}]};u.id=keyOf(u);
    await S.putUnit(u);add++;sessNew++}
   recount(cur.id);pend=null;lastId='';mfFocus='sMac';
-  const sk=(sold.length?` · ⛔ bỏ qua ${sold.length} seri ĐÃ BÁN: ${sold.slice(0,5).join(', ')}${sold.length>5?'…':''}`:'')+(dup.length?` · bỏ qua ${dup.length} seri đã có: ${dup.slice(0,5).join(', ')}${dup.length>5?'…':''}`:'');
+  // seri đã có: nói rõ đang nằm ở đâu (lô này / lô khác / lô đã xoá / trong 1 bộ)
+  const lc=d=>lots.find(o=>o.id===d.lotId)?'lô '+d.lotCode:'lô '+(d.lotCode||'?')+' (lô đã xoá)';
+  const here=dupR.filter(d=>d.lotId===cur.id),setp=dupR.filter(d=>d.lotId!==cur.id&&d.sers&&d.sers.length),mov=dupR.filter(d=>d.lotId!==cur.id&&!(d.sers&&d.sers.length));
+  const grp=a=>{const m=new Map();a.forEach(d=>{const k=lc(d);m.set(k,(m.get(k)||[]).concat(d.serial))});return[...m].map(([k,v])=>`${k}: ${v.slice(0,4).join(', ')}${v.length>4?'… ('+v.length+')':''}`).join(' · ')};
+  const sk=(sold.length?` · ⛔ bỏ qua ${sold.length} seri ĐÃ BÁN: ${sold.slice(0,5).join(', ')}${sold.length>5?'…':''}`:'')
+   +(here.length?` · ${here.length} seri ĐÃ CÓ SẴN trong lô này (không cần tạo lại)`:'')
+   +(mov.length?` · ${mov.length} seri đang nằm ở ${grp(mov)} – bấm nút bên dưới để chuyển về lô ${cur.code}`:'')
+   +(setp.length?` · ${setp.length} seri thuộc bộ 2 seri ở ${grp(setp)}`:'');
+  if(mov.length){const h=`<button class="pri" data-fix="moveall">🔁 Chuyển ${mov.length} máy về lô ${esc(cur.code)}</button><button class="gh" data-fix="open">Mở ${esc(lc(mov[0]))}</button>`;
+   for(const id of['sFix','lvFix']){const e=$(id);e.innerHTML=h;e.hidden=false;e._d=mov[0];e._all=mov}}
   flash('scanBox','sMsg',sk?'warn':'ok',`✅ Đã tạo ${add} máy (seri ${st} → ${last})${sk}${add&&cur.mode==='both'?' – giờ quét MAC từng máy theo thứ tự seri':''}`);
   if(add){$('gS').value='';$('gN').value='';$('gPrev').textContent='';$('gBox').open=false}
   setTimeout(()=>{renderUnits();showFields()},300);
