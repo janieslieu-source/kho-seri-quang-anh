@@ -175,6 +175,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
 <main class="wrap">
  <!-- LOTS -->
  <section id="vLots">
+  <div class="bar" style="background:#eef2ff;border:1px dashed #1240e0;border-radius:12px;padding:10px"><div style="width:100%;font-weight:700">🔍 Tìm máy đã nhập seri để quét MAC</div><div class="in2" style="flex:1;min-width:220px;display:flex;gap:8px"><input id="jq" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ số seri rồi Enter" style="flex:1"><button class="cam" data-cam="jq" aria-label="Chụp ảnh tem seri để tìm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div><div class="note" id="jqN" style="width:100%">App tự mở đúng lô, chọn đúng máy đó – rồi chỉ cần quét tem MAC.</div></div>
   <div class="bar">
    <input id="lq" type="search" placeholder="Tìm mã lô, model, nhà cung cấp…" autocomplete="off">
    <select id="lt"><option value="">Tất cả sản phẩm</option></select>
@@ -629,7 +630,7 @@ async function scanIn(raw,from){
  if(kind==='m'&&m==='both'&&!pend){const g=genQ()[0];if(g)pend=g}
  // quét lại tem seri của máy đã có seri mà chưa có MAC trong lô này → chọn máy đó, quét MAC tiếp
  if(kind==='s'&&m==='both'&&!(pend&&pend.mac&&!pend.serial)){const g=units.find(u=>u.serial===ser&&!u.mac&&u.status!=='sold');
-  if(g){pend=g;lastId='';$('sMsg').className='msg ok';$('sMsg').textContent=`▶ Máy seri ${ser} – giờ quét tem MAC của máy này`;mfFocus='sMac';showFields();updNext();return}}
+  if(g){mfFocus='sMac';await jumpUnit(g);updNext();return}}
  busy=true;
  try{
   const attach=m==='both'&&pend&&(ser?!pend.serial:!pend.mac);
@@ -637,10 +638,12 @@ async function scanIn(raw,from){
   if(d&&attach&&d.lotId===cur.id&&d.status!=='sold'&&(ser?(d.serial===ser&&!d.mac):(!d.serial&&akey(d.mac)===akey(mac)))){
    // phần còn lại của máy đang quét tiếp đã bị lưu thành một máy lẻ (chỉ có seri hoặc chỉ có MAC): gộp lại thành 1 máy
    await S.delUnit(d.id);merged=d;d=null}
+  if(d&&kind==='s'&&m==='both'&&d.lotId!==cur.id&&d.status!=='sold'&&!d.mac&&!attach){busy=false;await jumpUnit(d,`Seri ${ser} đã nhập ở lô ${d.lotCode}`);return}
   if(d){
    if(d.id===lastId){$('sMsg').className='msg';$('sMsg').textContent='Máy này vừa lưu xong rồi – quét tem của máy tiếp theo.';showFields();return}
    flash('scanBox','sMsg','bad',`Trùng! ${ser?'Seri '+ser:'MAC '+mac} đã có trong ${d.lotId===cur.id?'lô này':'lô '+d.lotCode}${d.serial&&d.mac?' (máy '+d.serial+' / '+d.mac+')':''}${d.status==='sold'?' – máy này đã bán cho '+(d.customer||'khách lẻ')+' ngày '+fDate(d.soldDate):''}. Không lưu lại.`);
    if(d.lotId!==cur.id&&d.status!=='sold')showFix(d);showFields();return}
+
   const before=units.filter(x=>!pend||x.id!==pend.id);
   if(attach){
    const pid=pend.id,nu={...pend,serial:ser||pend.serial,mac:mac||pend.mac};nu.id=keyOf(nu);
@@ -744,6 +747,23 @@ $('bClr').onclick=async()=>{
 $('bSave').onclick=async()=>{const S_=$('sSer').value.trim(),M_=$('sMac').value.trim();if(cur&&cur.mode==='set2'){if(M_)await set2Scan(M_,'sMac');else if(S_)await set2Scan(S_,'sSer');return}if(S_&&S_!==(pend?.serial||''))await scanIn(S_,'sSer');if(M_&&M_!==(pend?.mac||''))await scanIn(M_,'sMac');if(!S_&&!M_)showFields()};
 $('uq').oninput=renderUnits;$('us').onchange=renderUnits;
 
+// 🔍 tìm máy theo seri (hoặc MAC) ở mọi lô → mở lô, chọn máy, chờ quét MAC
+async function findUnitBy(raw){const v=String(raw||'').trim();if(!v)return null;const ser=nSer(v),mac=macLike(v)?macVal(noPfx(v).trim()):'';
+ const got=[...(ser?await S.find(ser):[]),...(mac?await S.find(mac):[])];
+ return got.find(u=>u.serial===ser||(u.sers||[]).includes(ser))||got.find(u=>mac&&akey(u.mac)===akey(mac))||null}
+async function jumpUnit(u,note){
+ if(!cur||cur.id!==u.lotId){if(live)stopLive();if(!lots.find(o=>o.id===u.lotId)){toast('Lô '+(u.lotCode||'')+' đã bị xoá – mở lô cần dùng rồi bấm "Chuyển máy về lô này".');return}openLot(u.lotId)}
+ let f=null;for(let i=0;i<40&&!(f=units.find(x=>x.id===u.id));i++)await new Promise(r=>setTimeout(r,100));
+ f=f||u;contUnit(f);
+ const no=units.slice().sort((a,b)=>a.ts-b.ts).findIndex(x=>x.id===f.id)+1;
+ $('sMsg').className='msg ok';$('sMsg').textContent=`${note?note+' · ':''}▶ Đã tìm thấy máy #${no||'?'} – seri ${f.serial||'—'}${f.mac?' / MAC '+f.mac:''} (lô ${f.lotCode}) – ${f.mac?'máy này đã có MAC rồi':'giờ quét tem MAC của máy này'}`;
+ setTimeout(()=>{if(pend&&pend.id===f.id&&!f.mac){mfFocus='sMac';$('sMac').focus()}const tr=document.querySelector(`#units tr[data-u="${CSS.escape(f.id)}"]`);if(tr){tr.classList.add('selr');tr.style.outline='3px solid #f59e0b';setTimeout(()=>{tr.style.outline=''},4000)}},300)}
+async function jumpFind(raw){const N=$('jqN');N.className='note';N.textContent='Đang tìm…';
+ let u=null;try{u=await findUnitBy(raw)}catch(e){}
+ if(!u){N.className='msg bad';N.textContent=`Không tìm thấy seri ${String(raw||'').trim()} trong kho – kiểm tra lại số hoặc nhập máy này vào lô.`;$('jq').select();return}
+ if(u.status==='sold'){N.className='msg bad';N.textContent=`Seri ${u.serial} (lô ${u.lotCode}) đã xuất bán cho ${u.customer||'khách lẻ'} ngày ${fDate(u.soldDate)}.`;$('jq').select();return}
+ $('jq').value='';N.className='note';N.textContent='App tự mở đúng lô, chọn đúng máy đó – rồi chỉ cần quét tem MAC.';await jumpUnit(u)}
+$('jq').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();jumpFind($('jq').value)});
 function contUnit(u){
  pend={...u};lastId='';hideFix();clrReset();
  const no=units.slice().sort((a,b)=>a.ts-b.ts).findIndex(x=>x.id===u.id)+1;
@@ -929,6 +949,7 @@ async function handleLive(txt){
  try{const t=live.target;
   if(t==='fCode'){$('fCode').value=txt;stopLive();doFind();return true}
   if(t==='sAct'){stopLive();await actScan(txt);return true}
+  if(t==='jq'){stopLive();await jumpFind(txt);return true}
   if(t==='xCode'){$('xCode').value=txt;await sellScan();lvMsg('xMsg');lvState();return true}
   await scanIn(txt,'cam');lvMsg('sMsg');
   lvState();return true;
@@ -1125,7 +1146,7 @@ $('camFile').addEventListener('change',async()=>{
   const list=cur.mode==='serial'?[others[0]||codes[0]]:cur.mode==='mac'?[macs[0]||codes[0]]:[...others.slice(0,1),...macs.slice(0,1)];
   if(!list.length)list.push(codes[0]);
   for(const c of list)await scanIn(c,list.length===1?t:'photo');
- }else if(t==='sAct'){actScan(codes[0])}else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
+ }else if(t==='sAct'){actScan(codes[0])}else if(t==='jq'){jumpFind(codes[0])}else{$(t).value=codes[0];t==='xCode'?sellScan():doFind()}
 });
 
 /* ---------- lot dialog ---------- */
