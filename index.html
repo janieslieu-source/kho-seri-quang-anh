@@ -397,8 +397,16 @@ function kpis(){
  const sc=lots.reduce((s,o)=>s+o.scanned,0),so=lots.reduce((s,o)=>s+o.sold,0);
  $('kLots').textContent=lots.length;$('kScan').textContent=sc;$('kStock').textContent=sc-so;$('kSold').textContent=so;
 }
+// 🔗 trạng thái duyệt nhập bên Kho Quang Anh Audio – đếm theo từng lô
+let allU=null,allAt=0,allBusy=false;
+async function loadAllU(){if(allBusy)return;allBusy=true;try{const a=await S.all();const m=new Map();a.forEach(u=>{if(!m.has(u.lotId))m.set(u.lotId,[]);m.get(u.lotId).push(u)});allU=m;allAt=Date.now();if(!$('vLots').hidden)renderLots()}catch(e){}finally{allBusy=false}}
+function lotKs(o){if(!bhOn()||!allU)return'';const us=allU.get(o.id)||[];if(!us.length)return'';
+ const c={ok:0,cho:0,tu_choi:0,no:0};us.forEach(u=>{const v=ksNhap.get(bhKey((u.sers&&u.sers[0])||u.serial||u.mac));c[v?(v.status in c?v.status:'no'):'no']++});
+ if(c.ok===us.length)return`<div class="ksl" style="margin-top:8px;padding:6px 10px;border-radius:10px;background:#ecfdf5;color:#0f8a4b;font-weight:700;font-size:14px">🔗 Kho QA Audio: ✅ đã duyệt nhập đủ ${c.ok}/${us.length} máy</div>`;
+ const P=[c.ok?`<span style="color:#0f8a4b">✅ ${c.ok} đã duyệt</span>`:'',c.cho?`<span style="color:#b45309">⏳ ${c.cho} chờ duyệt</span>`:'',c.tu_choi?`<span style="color:#c62828">⛔ ${c.tu_choi} bị từ chối</span>`:'',c.no?`<span style="color:#64748b">✉️ ${c.no} chưa gửi</span>`:''].filter(Boolean).join(' · ');
+ return`<div class="ksl" style="margin-top:8px;padding:6px 10px;border-radius:10px;background:${c.cho||c.tu_choi?'#fff7ed':'#f1f5f9'};font-weight:600;font-size:14px">🔗 Kho QA Audio duyệt nhập: ${P}</div>`}
 function renderLots(){
- kpis();
+ kpis();if(bhOn()){ksWatch().catch(()=>{});if(!allU||Date.now()-allAt>20000)loadAllU()}
  const ts=[...new Set(['Đầu karaoke','Đầu liền màn','Màn hình Tomko','Tivi WOOLPAD',...lots.map(o=>o.type)])].filter(Boolean),sel=$('lt'),v=sel.value;
  sel.innerHTML='<option value="">Tất cả sản phẩm</option>'+ts.map(t=>`<option>${esc(t)}</option>`).join('');sel.value=v;
  const q=$('lq').value.trim().toLowerCase();
@@ -409,7 +417,7 @@ function renderLots(){
  G.innerHTML=rows.map(o=>{const top=Math.max(o.qty,o.scanned,1);return `<button class="lot" data-lot="${esc(o.id)}">
   <div class="lh"><div><div class="lc">${esc(o.code)}</div><div class="meta">${esc(o.model||'—')} · nhập ${fDate(o.date)}</div></div><span class="ty ${tyCls(o.type)}">${esc(o.type)}</span></div>
   <div class="track"><i class="s" style="width:${o.sold/top*100}%"></i><i style="width:${(o.scanned-o.sold)/top*100}%"></i></div>
-  <div class="nums"><span><b>${o.scanned}</b>/${o.qty} đã quét</span><span class="meta">${o.sold} đã xuất · ${o.scanned-o.sold} tồn</span></div>
+  <div class="nums"><span><b>${o.scanned}</b>/${o.qty} đã quét</span><span class="meta">${o.sold} đã xuất · ${o.scanned-o.sold} tồn</span></div>${lotKs(o)}
   <div class="lf">${o.sup?`<span class="meta">${esc(o.sup)}</span>`:'<span></span>'}<span style="display:flex;gap:6px"><span class="ldel lxl" role="button" tabindex="0" data-xl="${esc(o.id)}">⬇ Excel</span><span class="ldel" role="button" tabindex="0" data-del="${esc(o.id)}">🗑 Xoá lô</span></span></div></button>`}).join('');
 }
 
@@ -1421,14 +1429,14 @@ async function bhSync(u,gone,force){
  const xu=await drop('xuat');if(xu&&xu.status==='ok'){const tr=await rd('tra');if(!tr||tr.status!=='cho')await send('tra')}
  return res}
 // trạng thái duyệt bên app bảo hành → hiện ở từng máy
-let ksMap=new Map(),ksUn=null;
+let ksMap=new Map(),ksNhap=new Map(),ksUn=null;
 async function ksWatch(){if(ksUn||!bhOn())return;const f=await bhInit();if(!f)return;
- ksUn=f.collection('expenses').where('kind','==','ksreq').onSnapshot(s=>{const m=new Map();s.docs.forEach(d=>{const v=d.data(),k=bhKey(v.serial);const o=m.get(k);if(!o||String(v.at||'')>String(o.at||''))m.set(k,v)});ksMap=m;if(cur)renderUnits()},()=>{})}
+ ksUn=f.collection('expenses').where('kind','==','ksreq').onSnapshot(s=>{const m=new Map(),n=new Map();s.docs.forEach(d=>{const v=d.data(),k=bhKey(v.serial);const o=m.get(k);if(!o||String(v.at||'')>String(o.at||''))m.set(k,v);if(v.type==='nhap')n.set(k,v)});ksMap=m;ksNhap=n;if(cur)renderUnits();if(!$('vLots').hidden)renderLots()},()=>{})}
 const ksTag=u=>{if(!bhOn())return'';const v=ksMap.get(bhKey((u.sers&&u.sers[0])||u.serial||u.mac));if(!v)return'';const L={nhap:'nhập',xuat:'xuất',tra:'nhập lại',xoa:'xoá'}[v.type]||v.type;
  return v.status==='cho'?`<div class="meta" style="color:#b45309">🔗 Chờ Kho Quang Anh Audio duyệt ${L}</div>`:v.status==='tu_choi'?`<div class="meta" style="color:#c62828">🔗 Kho QA Audio từ chối ${L}${v.note?': '+esc(v.note):''}</div>`:`<div class="meta" style="color:#0f8a4b">🔗 Kho QA Audio đã duyệt ${L}</div>`};
 let bhQ=Promise.resolve();const bhRun=(u,g)=>{if(!bhOn())return;bhQ=bhQ.then(()=>bhSync(u,g)).catch(e=>{console.warn('bh',e);toast('Chưa ghi được sang app bảo hành ('+(e&&e.code||'lỗi')+'), sẽ thử lại khi bấm "Gửi lô này".')})};
 {const pu=S.putUnit,du=S.delUnit;
- S.putUnit=async u=>{await pu(u);bhRun(u)};
+ S.putUnit=async u=>{await pu(u);allAt=0;bhRun(u)};
  S.delUnit=async id=>{const u=units.find(x=>x.id===id)||(local?L.units.find(x=>x.id===id):null);await du(id);if(u)bhRun(u,true)};}
 $('bBhT').onclick=()=>{const off=lsGet('khoQA.bhLink')==='off';if(!off&&!confirm('Tắt nối app bảo hành trên điện thoại này? Quét nhập/xuất sẽ không ghi sang app bảo hành nữa.'))return;lsSet('khoQA.bhLink',off?'':'off');bkBar();if(off)ksWatch();if(cur)renderLot();toast(off?'Đã bật nối app bảo hành':'Đã tắt nối app bảo hành')};
 $('bBhSel').onclick=async()=>{if(!cur||!bhOn()||busy)return;const o=cur,us=units.filter(u=>sel.has(u.id));
