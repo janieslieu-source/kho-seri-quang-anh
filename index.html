@@ -204,7 +204,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
    <div class="fields">
     <div class="fld" id="fS"><span>Số seri (tem vàng)</span><div class="in2"><input id="sSer" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ seri"><button class="cam" data-cam="sSer" aria-label="Chụp ảnh tem seri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
     <div class="fld" id="fM"><span>Số MAC (tem trắng)</span><div class="in2"><input id="sMac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ MAC"><button class="cam" data-cam="sMac" aria-label="Chụp ảnh tem MAC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div></div>
-    <div class="fld" id="fA" hidden><span>🔑 Mã kích hoạt <small style="font-weight:400;color:var(--muted)">(ghi cho máy vừa quét – không bắt buộc)</small></span><div class="in2"><input id="sAct" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ mã kích hoạt rồi Enter"><button class="cam" data-cam="sAct" aria-label="Chụp ảnh mã kích hoạt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div><div class="note" id="aTo" style="margin-top:4px"></div></div>
+    <div class="fld" id="fA" hidden><span>🔑 Mã kích hoạt mặc định <small style="font-weight:400;color:var(--muted)">(mã in sẵn theo máy – ghi cho máy vừa quét, không bắt buộc)</small></span><div class="in2"><input id="sAct" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Quét hoặc gõ mã kích hoạt rồi Enter"><button class="cam" data-cam="sAct" aria-label="Chụp ảnh mã kích hoạt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div><div class="note" id="aTo" style="margin-top:4px"></div></div>
    </div>
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="pri" id="bSave">Lưu (Enter)</button><button class="gh" id="bClr" style="color:var(--bad);border-color:var(--bad)">🗑 Xoá</button><button class="gh" id="bDone">✅ Xong nhập – lưu Excel</button><span class="msg" id="sMsg"></span></div>
    <div class="fix" id="sFix" hidden></div>
@@ -294,7 +294,7 @@ dialog.live{width:min(600px,calc(100vw - 16px))}
  <h3 id="edT">✏️ Sửa số seri</h3>
  <label><span id="edL1">Seri 1</span><input id="edS1" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="numeric"></label>
  <label><span id="edL2">Seri 2</span><input id="edS2" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
- <label id="edA" hidden><span>🔑 Mã kích hoạt</span><input id="edS3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Để trống nếu chưa có"></label>
+ <label id="edA" hidden><span>🔑 Mã kích hoạt mặc định</span><input id="edS3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Để trống nếu chưa có"></label>
  <p class="note" id="edN"></p><p class="msg" id="edM"></p>
  <div class="foot"><button type="button" class="gh" data-close>Huỷ</button><button type="button" class="pri" id="edGo">💾 Lưu sửa</button></div>
 </form></dialog>
@@ -429,9 +429,9 @@ function actTo(){const e=$('aTo');if(!e||!cur||!needAct(cur))return;const u=actT
 async function actScan(raw){const v=String(raw||'').trim().replace(/\s+/g,'').toUpperCase();if(!cur||busy)return;
  if(!v){(firstField()||$('sSer')).focus();return}
  const u=actTarget();if(!u){flash('scanBox','sMsg','bad','Chưa có máy để ghi mã kích hoạt – quét seri / MAC của máy trước.');$('sAct').value='';(firstField()||$('sSer')).focus();return}
- const d=units.find(x=>x.id!==u.id&&String(x.act||'').toUpperCase()===v);if(d){flash('scanBox','sMsg','bad',`Trùng! Mã kích hoạt ${v} đã ghi cho máy #${unitNo(d)} (${d.serial||d.mac}). Không lưu.`);$('sAct').select();return}
- busy=true;try{const nu={...u,act:v,hist:addH(u,{k:'sua',note:`Mã kích hoạt: ${u.act?u.act+' → ':''}${v}`})};await S.putUnit(nu);if(pend&&pend.id===u.id)pend=nu;
-  flash('scanBox','sMsg','ok',`🔑 Đã ghi mã kích hoạt ${v} cho máy #${unitNo(nu)} (${nu.serial||'—'} / ${nu.mac||'—'})${pend?' – quét tiếp tem '+(pend.serial?'MAC':'seri'):' – quét seri máy tiếp theo'}`);$('sAct').value='';
+ const d=units.find(x=>x.id!==u.id&&String(x.act||'').toUpperCase()===v);if(d){flash('scanBox','sMsg','bad',`Trùng! Mã kích hoạt mặc định ${v} đã ghi cho máy #${unitNo(d)} (${d.serial||d.mac}). Không lưu.`);$('sAct').select();return}
+ busy=true;try{const nu={...u,act:v,hist:addH(u,{k:'sua',note:`Mã kích hoạt mặc định: ${u.act?u.act+' → ':''}${v}`})};await S.putUnit(nu);if(pend&&pend.id===u.id)pend=nu;
+  flash('scanBox','sMsg','ok',`🔑 Đã ghi mã kích hoạt mặc định ${v} cho máy #${unitNo(nu)} (${nu.serial||'—'} / ${nu.mac||'—'})${pend?' – quét tiếp tem '+(pend.serial?'MAC':'seri'):' – quét seri máy tiếp theo'}`);$('sAct').value='';
  }catch(e){fail(e)}finally{busy=false;renderUnits();actTo();showFields()}}
 $('sAct').addEventListener('keydown',e=>{if(!isEnd(e))return;e.preventDefault();actScan($('sAct').value)});$('sAct').addEventListener('focus',()=>{$('sAct').select();actTo()});
 const isScreen=o=>{const t=((o.type||'')+' '+(o.model||'')).toLowerCase();return !/karaoke|đầu|liền màn|lien man/.test(t)&&/màn hình|man hinh|tomko|monitor|tivi|woolpad|\btv\b/.test(t)};
@@ -1032,7 +1032,7 @@ $('bXlsAll').onclick=async()=>{
    ws.columns=[6,16,20,30,12,24,12,11,12,17].map(width=>({width}));
    ws.mergeCells('A1:J1');const h=ws.getCell('A1');h.value=`LÔ ${o.code} – ${o.type}${o.model?' '+o.model:''}`;h.font={bold:true,size:14,color:{argb:'FFFFFFFF'}};h.fill={type:'pattern',pattern:'solid',fgColor:{argb:BLUE}};h.alignment={horizontal:'center'};
    ws.mergeCells('A2:J2');ws.getCell('A2').value=`Ngày nhập ${fDate(o.date)}${o.sup?' · NCC '+o.sup:''} · đã quét ${us.length}/${o.qty} máy · đã xuất ${sold}`;ws.getCell('A2').alignment={horizontal:'center'};
-   ws.getRow(4).values=['STT','Số seri','Số MAC','Seri / MAC (gộp)','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Thời gian quét','Mã kích hoạt'];hdr(ws.getRow(4));
+   ws.getRow(4).values=['STT','Số seri','Số MAC','Seri / MAC (gộp)','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Thời gian quét','Mã kích hoạt mặc định'];hdr(ws.getRow(4));
    us.forEach((u,j)=>{const row=ws.getRow(5+j);row.values=[j+1,u.serial||'',u.mac||'',(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer||'',u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.status==='sold'&&u.bh?fDate(u.bhUntil):'',stamp(u.ts),u.act||''];
     [2,3,4].forEach(k=>row.getCell(k).font={name:'Consolas',bold:true});if(u.status==='sold')row.getCell(5).font={color:{argb:'FF0F8A4B'},bold:true}});
    ws.views=[{state:'frozen',ySplit:4}];if(us.length)ws.autoFilter={from:{row:4,column:1},to:{row:4+us.length,column:11}};
@@ -1200,7 +1200,7 @@ $('lq').oninput=renderLots;$('lt').onchange=renderLots;
 /* ---------- csv / text ---------- */
 $('bCsv').onclick=()=>{
  const c=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
- const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Seri / MAC','Trạng thái','Khách hàng','Ngày xuất','Mã kích hoạt']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate,u.act||'']));
+ const rows=[['STT','Mã lô','Ngày nhập','Sản phẩm','Model','Số seri','MAC','Seri / MAC','Trạng thái','Khách hàng','Ngày xuất','Mã kích hoạt mặc định']].concat(units.slice().sort((a,b)=>a.ts-b.ts).map((u,i)=>[i+1,cur.code,cur.date,cur.type,cur.model,u.serial,u.mac,(u.serial||'—')+' / '+(u.mac||'—'),u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate,u.act||'']));
  $('dtT').textContent='CSV lô '+cur.code+' (dán vào Excel / Google Sheets)';$('dtB').textContent=rows.map(r=>r.map(c).join(',')).join('\n');$('dText').showModal();
 };
 $('dtC').onclick=async()=>{try{await navigator.clipboard.writeText($('dtB').textContent);$('dtC').textContent='Đã sao chép'}catch(e){$('dtC').textContent='Bôi đen để chép'}setTimeout(()=>$('dtC').textContent='Sao chép',1800)};
@@ -1243,7 +1243,7 @@ async function lotBlob(lot,list,since,k){
  const isNew=u=>u.ts>since;
  const nNew=rows.filter(isNew).length,sold=rows.filter(u=>u.status==='sold').length;
  const info=[['Sản phẩm',lot.type],['Model',lot.model||'—'],['Ngày nhập',fDate(lot.date)],['Mã lô',lot.code],['Nhà cung cấp',lot.sup||'—'],['Số lượng lô',lot.qty],['Đã quét',rows.length],['Còn thiếu',Math.max(0,lot.qty-rows.length)],['Đã xuất bán',sold],['Mới nhập lần này',nNew],['Lần xuất file',k]];
- const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Seri / MAC (gộp)','Mã kích hoạt'];
+ const head=['STT','Số seri','Địa chỉ MAC','Thời gian quét','Lần nhập','Trạng thái','Khách hàng','Ngày mua','Bảo hành','Hết hạn BH','Seri / MAC (gộp)','Mã kích hoạt mặc định'];
  const data=rows.map((u,i)=>[i+1,u.serial,u.mac,stamp(u.ts),isNew(u)?'Mới (lần này)':'Đã có',u.status==='sold'?'Đã xuất':'Trong kho',u.customer,u.soldDate?fDate(u.soldDate):'',u.status==='sold'?(u.bh?u.bh+' tháng':'Không BH'):'',u.bhUntil?fDate(u.bhUntil):'',(u.serial||'—')+' / '+(u.mac||'—'),u.act||'']);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
@@ -1303,7 +1303,7 @@ function renderSlips(){
 }
 async function slipBlob(sl){
  const sum={};for(const it of sl.items){const k=it.type+(it.model?' – '+it.model:'');sum[k]=(sum[k]||0)+1}
- const head=['STT','Sản phẩm','Model','Số seri','Địa chỉ MAC','Ngày mua','Bảo hành','Hết hạn BH','Lô nhập','Ngày nhập','Mã kích hoạt'];
+ const head=['STT','Sản phẩm','Model','Số seri','Địa chỉ MAC','Ngày mua','Bảo hành','Hết hạn BH','Lô nhập','Ngày nhập','Mã kích hoạt mặc định'];
  const data=sl.items.map((it,i)=>[i+1,it.type,it.model,it.serial,it.mac,fDate(it.soldDate||sl.date),it.bh?it.bh+' tháng':'Không BH',it.bhUntil?fDate(it.bhUntil):'',it.lotCode,fDate(it.lotDate),it.act||(units.find(x=>x.serial&&x.serial===it.serial)||{}).act||'']);
  if(!window.ExcelJS){
   const c=v=>{v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
