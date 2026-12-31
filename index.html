@@ -423,7 +423,9 @@ function renderLots(){
 
 /* ---------- render: lot detail ---------- */
 // 🔑 mã kích hoạt: chỉ đầu karaoke / đầu liền màn
-const needAct=o=>!!o&&o.mode!=='set2'&&/karaoke|liền màn|lien man/i.test((o.type||'')+' '+(o.model||''));
+// mọi loại đầu karaoke / đầu liền màn (kể cả tên tự gõ) → cần Seri + MAC + Mã kích hoạt mặc định
+const isKara=o=>{const t=((o.type||'')+' '+(o.model||'')).toLowerCase();return !/hdmi/.test(t)&&/karaoke|liền màn|lien man|(^|\s)đầu(\s|$)|(^|\s)dau(\s|$)/.test(t)};
+const needAct=o=>!!o&&o.mode!=='set2'&&isKara(o);
 const actTarget=()=>{const id=(pend&&pend.id)||lastId;return (id&&units.find(u=>u.id===id))||pend||null};
 function actTo(){const e=$('aTo');if(!e||!cur||!needAct(cur))return;const u=actTarget();e.innerHTML=u?`Sẽ ghi cho máy <b>#${unitNo(u)}</b> · seri <b>${esc(u.serial||'—')}</b> / MAC <b>${esc(u.mac||'—')}</b>${u.act?` · đang có mã <b>${esc(u.act)}</b> (quét mã mới sẽ thay)`:''}`:'Quét seri / MAC của máy trước, rồi quét mã kích hoạt của máy đó. Hoặc bấm ✏️ Sửa ở từng máy để ghi mã.'}
 async function actScan(raw){const v=String(raw||'').trim().replace(/\s+/g,'').toUpperCase();if(!cur||busy)return;
@@ -439,6 +441,8 @@ function openLot(id){
  cur=lots.find(o=>o.id===id);if(!cur)return;
  // lô HDMI 1-1 tạo trước (kiểu chỉ seri) → tự chuyển sang Bộ 2 seri (2 dòng quét)
  if(cur.mode==='serial'&&(TYPE_MODE[cur.type]==='set2'||/hdmi/i.test((cur.type||'')+' '+(cur.model||'')))){cur={...cur,mode:'set2'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô HDMI đã chuyển sang quét Bộ 2 seri: Seri 1 + Seri 2'),400)}
+ // đầu karaoke / đầu liền màn (tên tự gõ) lỡ tạo kiểu chỉ seri → chuyển sang Seri + MAC
+ if(cur.mode==='serial'&&isKara(cur)){cur={...cur,mode:'both'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô đầu karaoke đã chuyển sang quét Seri + MAC + Mã kích hoạt mặc định'),400)}
  // màn hình / tivi: chỉ cần số seri, không kèm MAC (chỉ đầu karaoke mới cần MAC)
  if(cur.mode==='both'&&isScreen(cur)){cur={...cur,mode:'serial'};S.putLot(cur).catch(()=>{});setTimeout(()=>toast('Lô màn hình: chỉ quét số seri, không cần MAC'),400)}
  sel.clear();sessNew=0;pend=null;lastId='';hideFix();
@@ -1171,10 +1175,12 @@ function openLotForm(o){
 const TYPE_MODE={'Đầu karaoke':'both','Đầu liền màn':'both','Màn hình Tomko':'serial','Tivi WOOLPAD':'serial','Bộ HDMI không dây 1-1':'set2'};
 $('oType').addEventListener('change',()=>{const t=$('oType').value;$('oTX').hidden=t!=='Khác';if(t==='Khác')$('oTypeX').focus();
  $('oMode').value=TYPE_MODE[t]||(t==='Khác'?'serial':'serial')});
+$('oTypeX').addEventListener('input',()=>{if(isKara({type:$('oTypeX').value})&&$('oMode').value==='serial')$('oMode').value='both'});
 $('fLot').addEventListener('submit',async e=>{
  e.preventDefault();
  const o={...(editLot||{scanned:0,sold:0,ts:Date.now()}),id:editLot?.id||uid(),code:$('oCode').value.trim(),date:$('oDate').value,type:$('oType').value==='Khác'&&$('oTypeX').value.trim()?$('oTypeX').value.trim():$('oType').value,model:$('oModel').value.trim(),qty:Math.max(0,parseInt($('oQty').value)||0),mode:$('oMode').value,sup:$('oSup').value.trim(),note:$('oNote').value.trim(),bhProduct:$('oBhP').value.trim()};
  if(!o.code)return;
+ if(o.mode==='serial'&&isKara(o))o.mode='both';
  $('dLot').close();
  try{await S.putLot(o);
   if(editLot&&(editLot.code!==o.code||editLot.type!==o.type||editLot.model!==o.model)){for(const u of await S.lotUnits(o.id))await S.putUnit({...u,lotCode:o.code,type:o.type,model:o.model})}
